@@ -7,9 +7,19 @@
 
 #if defined(_WIN32) || defined(__CYGWIN__)
   #define PLUGIN_EXPORT __declspec(dllexport)
+  #define MANDAGRAM_EXPORT __declspec(dllexport)
 #else
   #define PLUGIN_EXPORT __attribute__((visibility("default")))
+  #define MANDAGRAM_EXPORT __attribute__((visibility("default")))
 #endif
+
+#define MANDAGRAM_PLUGIN_API_VERSION 2
+
+typedef enum SettingsProviderType {
+    SETTINGS_PROVIDER_DECLARATIVE_JSON = 0,
+    SETTINGS_PROVIDER_IMPERATIVE_BUILDER = 1,
+    SETTINGS_PROVIDER_COMPOSE_SLOT = 2
+} SettingsProviderType;
 
 #ifdef __cplusplus
 extern "C" {
@@ -20,6 +30,10 @@ typedef struct PluginMetadata {
     const char* version;
     const char* author;
     const char* description;
+    uint32_t    api_version;
+    uint8_t     settings;
+    uint8_t     settings_provider_type;
+    uint16_t    reserved;
 } PluginMetadata;
 
 typedef struct HookParam {
@@ -36,7 +50,7 @@ typedef struct HookParam {
 
 #if defined(__x86_64__) || defined(_M_X64)
 #ifdef __cplusplus
-static_assert(sizeof(HookParam) == 40, "HookParam must be exactly 40 bytes on x64");
+static_assert(sizeof(HookParam) == 40, "HookParam size mismatch");
 #endif
 #endif
 
@@ -108,16 +122,29 @@ typedef struct PluginApi {
     void     (*compose_text)(void* composer, const char* text, void* mod, uint32_t argb, float font_size_sp, bool is_bold, int32_t max_lines);
     void     (*compose_image)(void* composer, void* bitmap, void* mod);
     void*    (*get_avatar_bitmap)(const char* path);
-} PluginApi;
 
-#if defined(__x86_64__) || defined(_M_X64)
-#ifdef __cplusplus
-static_assert(sizeof(PluginApi) == 53 * sizeof(void*), "PluginApi must have exactly 53 slots");
-#endif
-#endif
+    bool        (*get_setting_bool)(const char* key, bool default_val);
+    int64_t     (*get_setting_int)(const char* key, int64_t default_val);
+    double      (*get_setting_double)(const char* key, double default_val);
+    const char* (*get_setting_string)(const char* key, const char* default_val);
+
+    void (*set_setting_bool)(const char* key, bool value);
+    void (*set_setting_int)(const char* key, int64_t value);
+    void (*set_setting_double)(const char* key, double value);
+    void (*set_setting_string)(const char* key, const char* value);
+
+    void (*restart_client)(void);
+    void (*close_client)(void);
+    void (*reload_self)(void);
+    void (*show_bulletin)(const char* text, int32_t type);
+} PluginApi;
 
 PLUGIN_EXPORT const PluginMetadata* mandagram_plugin_metadata(void);
 PLUGIN_EXPORT bool mandagram_plugin_init(const PluginApi* api);
+PLUGIN_EXPORT void mandagram_plugin_deinit(void);
+PLUGIN_EXPORT const char* mandagram_plugin_get_settings_schema(void);
+PLUGIN_EXPORT void mandagram_plugin_on_setting_changed(const char* key, const char* new_value_json);
+PLUGIN_EXPORT void mandagram_plugin_on_settings_reset(void);
 
 #ifdef __cplusplus
 }

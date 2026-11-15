@@ -1,8 +1,6 @@
 package com.mandagram.plugin.monet;
 
 import java.io.File;
-import java.io.BufferedReader;
-import java.io.FileReader;
 import java.awt.image.BufferedImage;
 import java.awt.Graphics2D;
 import javax.imageio.ImageIO;
@@ -17,154 +15,68 @@ public class MonetWallpaperEngine implements Runnable {
     private static volatile Object sPendingScheme = null;
     private static volatile Object sCustomScheme = null;
     private static volatile long sPendingPacked = 0L;
+    private static volatile Boolean sPendingIsDark = null;
     private static final MonetWallpaperEngine sInstance = new MonetWallpaperEngine();
 
     public static Object getActiveCustomScheme() {
         return sCustomScheme;
     }
 
-    public static int parseHexColor(String str) {
-        if (str == null) return 0;
-        str = str.trim();
-        if (str.startsWith("#")) {
-            str = str.substring(1);
-        } else if (str.startsWith("0x") || str.startsWith("0X")) {
-            str = str.substring(2);
-        }
+    public static int parseColorHex(String hex) {
+        if (hex == null || hex.isEmpty()) return 0;
+        String s = hex.trim();
+        if (s.startsWith("#")) s = s.substring(1);
         try {
-            if (str.length() == 6) {
-                return (int) (Long.parseLong(str, 16) | 0xFF000000L);
-            } else if (str.length() == 8) {
-                return (int) Long.parseLong(str, 16);
+            long val = Long.parseLong(s, 16);
+            if (s.length() <= 6) {
+                return (int) (0xFF000000L | val);
             }
-        } catch (Throwable ignored) {
+            return (int) val;
+        } catch (Throwable t) {
+            return 0;
         }
-        return 0;
-    }
-
-    public static int readSystemColorFallback() {
-        String home = System.getProperty("user.home");
-        if (home == null || home.isEmpty()) return 0;
-
-        String[] candidates = {
-            home + "/.config/mandagram/wallpaper_color.txt",
-            home + "/.local/state/quickshell/user/generated/color.txt",
-            home + "/.cache/wal/colors"
-        };
-
-        for (String cPath : candidates) {
-            try {
-                File cf = new File(cPath);
-                if (cf.exists() && cf.isFile()) {
-                    BufferedReader br = new BufferedReader(new FileReader(cf));
-                    String line;
-                    while ((line = br.readLine()) != null) {
-                        int col = parseHexColor(line);
-                        if (col != 0) {
-                            br.close();
-                            return col;
-                        }
-                    }
-                    br.close();
-                }
-            } catch (Throwable ignored) {
-            }
-        }
-
-        try {
-            File jf = new File(home + "/.local/state/quickshell/user/generated/colors.json");
-            if (jf.exists() && jf.isFile()) {
-                BufferedReader br = new BufferedReader(new FileReader(jf));
-                String line;
-                while ((line = br.readLine()) != null) {
-                    if (line.contains("\"primary\":")) {
-                        int q1 = line.indexOf('"', line.indexOf("\"primary\":") + 10);
-                        int q2 = (q1 != -1) ? line.indexOf('"', q1 + 1) : -1;
-                        if (q1 != -1 && q2 != -1) {
-                            int col = parseHexColor(line.substring(q1 + 1, q2));
-                            if (col != 0) {
-                                br.close();
-                                return col;
-                            }
-                        }
-                    }
-                }
-                br.close();
-            }
-        } catch (Throwable ignored) {
-        }
-
-        return 0;
     }
 
     public static int extractSeedColor(String filePath) {
         try {
-            if (filePath != null) {
-                int direct = parseHexColor(filePath);
-                if (direct != 0) return direct;
-            }
+            if (filePath == null || filePath.isEmpty()) return 0;
+            File f = new File(filePath);
+            if (!f.exists() || !f.isFile()) return 0;
+            BufferedImage img = ImageIO.read(f);
+            if (img == null) return 0;
+            int targetW = 64;
+            int targetH = 64;
+            BufferedImage scaled = new BufferedImage(targetW, targetH, BufferedImage.TYPE_INT_ARGB);
+            Graphics2D g = scaled.createGraphics();
+            g.drawImage(img, 0, 0, targetW, targetH, null);
+            g.dispose();
+            int[] pixels = ((java.awt.image.DataBufferInt) scaled.getRaster().getDataBuffer()).getData();
 
-            if (filePath != null && !filePath.isEmpty()) {
-                File f = new File(filePath);
-                if (f.exists() && f.isFile()) {
-                    if (filePath.endsWith(".txt") || filePath.endsWith(".colors")) {
-                        try (BufferedReader br = new BufferedReader(new FileReader(f))) {
-                            String line;
-                            while ((line = br.readLine()) != null) {
-                                int col = parseHexColor(line);
-                                if (col != 0) return col;
-                            }
-                        }
-                    }
+            ClassLoader cl = MonetWallpaperEngine.class.getClassLoader();
+            Class<?> clsCelebi = Class.forName("com.materialkolor.quantize.QuantizerCelebi", true, cl);
+            Object celebiInst = clsCelebi.getField("INSTANCE").get(null);
+            Method mQuantize = clsCelebi.getMethod("quantize", int[].class, int.class);
+            Map<?, ?> map = (Map<?, ?>) mQuantize.invoke(celebiInst, pixels, 128);
 
-                    BufferedImage img = ImageIO.read(f);
-                    if (img != null) {
-                        int targetW = 64;
-                        int targetH = 64;
-                        BufferedImage scaled = new BufferedImage(targetW, targetH, BufferedImage.TYPE_INT_ARGB);
-                        Graphics2D g = scaled.createGraphics();
-                        g.drawImage(img, 0, 0, targetW, targetH, null);
-                        g.dispose();
-                        int[] pixels = ((java.awt.image.DataBufferInt) scaled.getRaster().getDataBuffer()).getData();
+            Class<?> clsScore = Class.forName("com.materialkolor.score.Score", true, cl);
+            Object scoreInst = clsScore.getField("INSTANCE").get(null);
+            Method mScore = clsScore.getMethod("score", Map.class, int.class, Integer.class, boolean.class);
+            List<?> list = (List<?>) mScore.invoke(scoreInst, map, 4, Integer.valueOf(0xFF904A32), true);
 
-                        ClassLoader cl = MonetWallpaperEngine.class.getClassLoader();
-                        Class<?> clsCelebi = Class.forName("com.materialkolor.quantize.QuantizerCelebi", true, cl);
-                        Object celebiInst = clsCelebi.getField("INSTANCE").get(null);
-                        Method mQuantize = clsCelebi.getMethod("quantize", int[].class, int.class);
-                        @SuppressWarnings("unchecked")
-                        Map<Integer, Integer> map = (Map<Integer, Integer>) mQuantize.invoke(celebiInst, pixels, 128);
-
-                        if (map != null && !map.isEmpty()) {
-                            Class<?> clsScore = Class.forName("com.materialkolor.score.Score", true, cl);
-                            Object scoreInst = clsScore.getField("INSTANCE").get(null);
-                            Method mScore = clsScore.getMethod("score", Map.class, int.class, Integer.class, boolean.class);
-                            List<?> list = (List<?>) mScore.invoke(scoreInst, map, 4, null, true);
-
-                            if (list != null && !list.isEmpty()) {
-                                return ((Number) list.get(0)).intValue();
-                            }
-
-                            int bestColor = 0;
-                            int bestCount = -1;
-                            for (Map.Entry<Integer, Integer> entry : map.entrySet()) {
-                                if (entry.getValue() > bestCount) {
-                                    bestCount = entry.getValue();
-                                    bestColor = entry.getKey();
-                                }
-                            }
-                            if (bestColor != 0) return bestColor;
-                        }
-                    }
-                }
+            if (list != null && !list.isEmpty()) {
+                return ((Number) list.get(0)).intValue();
             }
         } catch (Throwable t) {
             t.printStackTrace();
         }
-
-        return readSystemColorFallback();
+        return 0;
     }
 
     public static int normalizeSeedColor(int rawArgb, boolean chromaBoost) {
+        return normalizeSeedColor(rawArgb, chromaBoost, 55.0);
+    }
+
+    public static int normalizeSeedColor(int rawArgb, boolean chromaBoost, double minTargetChroma) {
         if (!chromaBoost) return rawArgb;
         try {
             ClassLoader cl = MonetWallpaperEngine.class.getClassLoader();
@@ -175,37 +87,50 @@ public class MonetWallpaperEngine implements Runnable {
 
             Method mGetHue = clsHct.getMethod("getHue");
             Method mGetChroma = clsHct.getMethod("getChroma");
-            Method mGetTone = clsHct.getMethod("getTone");
-
             double hue = (Double) mGetHue.invoke(hct);
             double chroma = (Double) mGetChroma.invoke(hct);
-            double tone = (Double) mGetTone.invoke(hct);
 
-            if (chroma < 36.0) {
-                Method mFrom = companion.getClass().getMethod("from", double.class, double.class, double.class);
-                Object normHct = mFrom.invoke(companion, hue, 36.0, tone);
-                Method mToInt = clsHct.getMethod("toInt");
-                return (Integer) mToInt.invoke(normHct);
-            }
-            return rawArgb;
+            double targetChroma = Math.max(chroma, minTargetChroma);
+            double targetTone = 52.0;
+
+            Method mFrom = companion.getClass().getMethod("from", double.class, double.class, double.class);
+            Object normHct = mFrom.invoke(companion, hue, targetChroma, targetTone);
+            Method mToInt = clsHct.getMethod("toInt");
+            return (Integer) mToInt.invoke(normHct);
         } catch (Throwable t) {
             return rawArgb;
         }
     }
 
     public static Object buildColorScheme(long seedColor, boolean isDark, boolean isAmoled, String styleName) {
+        return buildColorScheme(seedColor, isDark, isAmoled, styleName, 0.0, false);
+    }
+
+    public static Object buildColorScheme(long seedColor, boolean isDark, boolean isAmoled, String styleName, double contrastLevel, boolean isExtendedFidelity) {
         try {
             ClassLoader cl = MonetWallpaperEngine.class.getClassLoader();
             Class<?> clsPaletteStyle = Class.forName("com.materialkolor.PaletteStyle", true, cl);
             Object styleObj = clsPaletteStyle.getField("TonalSpot").get(null);
-            if ("vibrant".equalsIgnoreCase(styleName)) {
-                styleObj = clsPaletteStyle.getField("Vibrant").get(null);
-            } else if ("fidelity".equalsIgnoreCase(styleName)) {
-                styleObj = clsPaletteStyle.getField("Fidelity").get(null);
-            } else if ("neutral".equalsIgnoreCase(styleName)) {
-                styleObj = clsPaletteStyle.getField("Neutral").get(null);
-            } else if ("expressive".equalsIgnoreCase(styleName)) {
-                styleObj = clsPaletteStyle.getField("Expressive").get(null);
+
+            if (styleName != null) {
+                String s = styleName.toLowerCase().replace("_", "").replace("-", "");
+                if ("vibrant".equals(s)) {
+                    styleObj = clsPaletteStyle.getField("Vibrant").get(null);
+                } else if ("fidelity".equals(s)) {
+                    styleObj = clsPaletteStyle.getField("Fidelity").get(null);
+                } else if ("neutral".equals(s)) {
+                    styleObj = clsPaletteStyle.getField("Neutral").get(null);
+                } else if ("expressive".equals(s)) {
+                    styleObj = clsPaletteStyle.getField("Expressive").get(null);
+                } else if ("content".equals(s)) {
+                    styleObj = clsPaletteStyle.getField("Content").get(null);
+                } else if ("rainbow".equals(s)) {
+                    styleObj = clsPaletteStyle.getField("Rainbow").get(null);
+                } else if ("fruitsalad".equals(s)) {
+                    styleObj = clsPaletteStyle.getField("FruitSalad").get(null);
+                } else if ("monochrome".equals(s)) {
+                    styleObj = clsPaletteStyle.getField("Monochrome").get(null);
+                }
             }
 
             Class<?> clsDyn = Class.forName("com.materialkolor.DynamicColorSchemeKt", true, cl);
@@ -226,8 +151,8 @@ public class MonetWallpaperEngine implements Runnable {
                 isAmoled,
                 null, null, null, null, null, null,
                 styleObj,
-                0.0,
-                false,
+                contrastLevel,
+                isExtendedFidelity,
                 null,
                 4088,
                 null
@@ -242,55 +167,62 @@ public class MonetWallpaperEngine implements Runnable {
         try {
             Object scheme = sPendingScheme;
             long packed = sPendingPacked;
-            if (packed == 0L && scheme == null) return;
+            Boolean explicitDark = sPendingIsDark;
+            if (scheme == null) return;
             sCustomScheme = scheme;
 
             ClassLoader cl = MonetWallpaperEngine.class.getClassLoader();
+            Class<?> clsThemeKt = Class.forName("com.mandagram.ui.theme.ThemeKt", true, cl);
+            Field fScheme = clsThemeKt.getDeclaredField("ExteraMonetEveningRedDarkScheme");
 
-            if (scheme != null) {
-                try {
-                    Class<?> clsThemeKt = Class.forName("com.mandagram.ui.theme.ThemeKt", true, cl);
-                    Field fScheme = clsThemeKt.getDeclaredField("ExteraMonetEveningRedDarkScheme");
+            Field fUnsafe = Unsafe.class.getDeclaredField("theUnsafe");
+            fUnsafe.setAccessible(true);
+            Unsafe unsafe = (Unsafe) fUnsafe.get(null);
+            Object base = unsafe.staticFieldBase(fScheme);
+            long offset = unsafe.staticFieldOffset(fScheme);
+            unsafe.putObject(base, offset, scheme);
 
-                    Field fUnsafe = Unsafe.class.getDeclaredField("theUnsafe");
-                    fUnsafe.setAccessible(true);
-                    Unsafe unsafe = (Unsafe) fUnsafe.get(null);
-                    Object base = unsafe.staticFieldBase(fScheme);
-                    long offset = unsafe.staticFieldOffset(fScheme);
-                    unsafe.putObject(base, offset, scheme);
-
-                    try {
-                        Field fSchemePis = clsThemeKt.getDeclaredField("ExteraMonetPistachioDarkScheme");
-                        Object basePis = unsafe.staticFieldBase(fSchemePis);
-                        long offsetPis = unsafe.staticFieldOffset(fSchemePis);
-                        unsafe.putObject(basePis, offsetPis, scheme);
-                    } catch (Throwable ignored) {
-                    }
-                } catch (Throwable ignored) {
-                }
+            try {
+                Field fSchemePis = clsThemeKt.getDeclaredField("ExteraMonetPistachioDarkScheme");
+                Object basePis = unsafe.staticFieldBase(fSchemePis);
+                long offsetPis = unsafe.staticFieldOffset(fSchemePis);
+                unsafe.putObject(basePis, offsetPis, scheme);
+            } catch (Throwable ignored) {
             }
 
             Class<?> clsTheme = Class.forName("com.mandagram.ui.theme.ThemeManager", true, cl);
             Object themeInst = clsTheme.getField("INSTANCE").get(null);
 
+            if (explicitDark != null) {
+                try {
+                    Method mSetDark = clsTheme.getMethod("setDark", boolean.class);
+                    mSetDark.invoke(themeInst, explicitDark.booleanValue());
+                } catch (Throwable ignored) {
+                }
+            }
+
+            Class<?> clsMonetSeed = Class.forName("com.mandagram.ui.theme.MonetSeed", true, cl);
+            Object seedEveningRed = clsMonetSeed.getField("EVENING_RED").get(null);
+            Object seedPistachio = clsMonetSeed.getField("PISTACHIO").get(null);
+            Method mSetSeed = clsTheme.getMethod("setSeed", clsMonetSeed);
+
             if (packed != 0L) {
                 Method mSetSeedColor = clsTheme.getMethod("setSeedColor-8_81llA", long.class);
-                Method mGetSeedColor = clsTheme.getMethod("getSeedColor-0d7_KjU");
-                long cur = (Long) mGetSeedColor.invoke(themeInst);
-                if (cur == packed) {
-                    mSetSeedColor.invoke(themeInst, packed ^ (1L << 32));
-                }
                 mSetSeedColor.invoke(themeInst, packed);
             }
+
+            mSetSeed.invoke(themeInst, seedPistachio);
+            mSetSeed.invoke(themeInst, seedEveningRed);
         } catch (Throwable t) {
             t.printStackTrace();
         }
     }
 
-    public static boolean applyCustomScheme(Object scheme, long packed) {
-        if (packed == 0L && scheme == null) return false;
+    public static boolean applyCustomScheme(Object scheme, long packed, Boolean explicitDark) {
+        if (scheme == null) return false;
         sPendingScheme = scheme;
         sPendingPacked = packed;
+        sPendingIsDark = explicitDark;
         if (SwingUtilities.isEventDispatchThread()) {
             sInstance.run();
         } else {
@@ -299,30 +231,59 @@ public class MonetWallpaperEngine implements Runnable {
         return true;
     }
 
+    public static boolean applyCustomScheme(Object scheme, long packed) {
+        return applyCustomScheme(scheme, packed, null);
+    }
+
     public static int updateTheme(String filePath, String styleName, boolean isAmoled, boolean chromaBoost) {
-        int rawColor = extractSeedColor(filePath);
+        return updateThemeFull(filePath, styleName, isAmoled, chromaBoost, 55.0, 0.0, false, "auto", false, "");
+    }
+
+    public static int updateThemeFull(
+        String filePath,
+        String styleName,
+        boolean isAmoled,
+        boolean chromaBoost,
+        double targetChroma,
+        double contrastLevel,
+        boolean isExtendedFidelity,
+        String themeMode,
+        boolean customColorOverride,
+        String customColorHex
+    ) {
+        int rawColor = 0;
+        if (customColorOverride && customColorHex != null && !customColorHex.isEmpty()) {
+            rawColor = parseColorHex(customColorHex);
+        }
+        if (rawColor == 0) {
+            rawColor = extractSeedColor(filePath);
+        }
         if (rawColor == 0) return 0;
-        int normColor = normalizeSeedColor(rawColor, chromaBoost);
 
-        if ((normColor & 0x00FFFFFF) == 0x00E02B37) {
-            normColor ^= 1;
-        }
-        if ((normColor & 0x00FFFFFF) == 0x008E9E3F) {
-            normColor ^= 1;
-        }
-
+        int normColor = normalizeSeedColor(rawColor, chromaBoost, targetChroma);
         long packed = ((long) (normColor & 0xFFFFFFFFL)) << 32;
 
         ClassLoader cl = MonetWallpaperEngine.class.getClassLoader();
         try {
             Class<?> clsTheme = Class.forName("com.mandagram.ui.theme.ThemeManager", true, cl);
             Object themeInst = clsTheme.getField("INSTANCE").get(null);
-            Method mIsDark = clsTheme.getMethod("isDark");
-            boolean isDark = (Boolean) mIsDark.invoke(themeInst);
 
-            Object scheme = buildColorScheme(packed, isDark, isAmoled, styleName);
+            boolean isDark = true;
+            Boolean explicitDark = null;
+            if ("dark".equalsIgnoreCase(themeMode)) {
+                isDark = true;
+                explicitDark = Boolean.TRUE;
+            } else if ("light".equalsIgnoreCase(themeMode)) {
+                isDark = false;
+                explicitDark = Boolean.FALSE;
+            } else {
+                Method mIsDark = clsTheme.getMethod("isDark");
+                isDark = (Boolean) mIsDark.invoke(themeInst);
+            }
+
+            Object scheme = buildColorScheme(packed, isDark, isAmoled, styleName, contrastLevel, isExtendedFidelity);
             if (scheme != null) {
-                applyCustomScheme(scheme, packed);
+                applyCustomScheme(scheme, packed, explicitDark);
             }
         } catch (Throwable t) {
             t.printStackTrace();
