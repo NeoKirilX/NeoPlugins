@@ -34,10 +34,7 @@ static const PluginMetadata s_metadata = {
     "1.2.0",
     "@NeoKirilX & @NeoPlugins",
     "динамическая тема material 3 monet из обоев рабочего стола",
-    MANDAGRAM_PLUGIN_API_VERSION,
-    1,
-    SETTINGS_PROVIDER_DECLARATIVE_JSON,
-    0
+    MANDAGRAM_PLUGIN_API_VERSION
 };
 
 extern "C" PLUGIN_EXPORT const PluginMetadata* mandagram_plugin_metadata(void) {
@@ -68,234 +65,169 @@ static bool        g_watcher_enabled = true;
 static double      g_check_interval_sec = 3.0;
 static bool        g_notify_on_change = true;
 
-static const char* s_schema_json = R"JSON({
-  "schema_version": 1,
-  "plugin_id": "monet_wallpaper",
-  "title": "Настройки WallpaperTheme",
-  "groups": [
-    {
-      "id": "palette_style",
-      "header": "Стиль и палитра Material 3",
-      "footer": "Алгоритм генерации палитры Material You из доминантных цветов обоев.",
-      "items": [
-        {
-          "type": "select",
-          "key": "style",
-          "title": "Алгоритм палитры",
-          "subtitle": "Цветовая схема Material Kolor",
-          "icon": "palette",
-          "default": "tonal_spot",
-          "options": [
-            { "label": "Tonal Spot (M3 Стандарт)", "value": "tonal_spot" },
-            { "label": "Vibrant (Сочный / Яркий)", "value": "vibrant" },
-            { "label": "Expressive (Выразительный)", "value": "expressive" },
-            { "label": "Fidelity (Точный оттенок обоев)", "value": "fidelity" },
-            { "label": "Content (Чистый цвет контента)", "value": "content" },
-            { "label": "Rainbow (Радужный спектр)", "value": "rainbow" },
-            { "label": "Fruit Salad (Фруктовый салат)", "value": "fruit_salad" },
-            { "label": "Monochrome (Монохром / ЧБ)", "value": "monochrome" },
-            { "label": "Neutral (Спокойный нейтральный)", "value": "neutral" }
-          ]
-        },
-        {
-          "type": "slider",
-          "key": "contrast_level",
-          "title": "Уровень контрастности",
-          "subtitle": "-1.0 мягкий, 0.0 стандарт, +1.0 высокий контраст",
-          "icon": "contrast",
-          "min": -1.0,
-          "max": 1.0,
-          "step": 0.1,
-          "unit": "",
-          "default": 0.0
-        },
-        {
-          "type": "switch",
-          "key": "extended_fidelity",
-          "title": "Расширенная точность",
-          "subtitle": "Сохраняет тонкие цветовые нюансы сложных обоев",
-          "icon": "auto_awesome",
-          "default": false
-        }
-      ]
-    },
-    {
-      "id": "display_surfaces",
-      "header": "Отображение и фон",
-      "items": [
-        {
-          "type": "switch",
-          "key": "amoled",
-          "title": "AMOLED чистый черный фон",
-          "subtitle": "Глубокий #000000 для темных фонов и поверхностей чата",
-          "icon": "dark_mode",
-          "default": true
-        },
-        {
-          "type": "segmented",
-          "key": "theme_mode",
-          "title": "Режим темы",
-          "subtitle": "Принудительный темный/светлый режим или следование клиенту",
-          "icon": "brightness_medium",
-          "default": "auto",
-          "options": [
-            { "label": "Авто (клиент)", "value": "auto" },
-            { "label": "Всегда темная", "value": "dark" },
-            { "label": "Всегда светлая", "value": "light" }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "color_boost",
-      "header": "Насыщенность и пользовательский цвет",
-      "footer": "Позволяет насытить тусклые обои или вручную задать базовый цвет.",
-      "items": [
-        {
-          "type": "switch",
-          "key": "chroma_boost",
-          "title": "Chroma Boost (Усиление насыщенности)",
-          "subtitle": "Автоматически поднимает насыщенность бледных обоев",
-          "icon": "flare",
-          "default": true
-        },
-        {
-          "type": "slider",
-          "key": "target_chroma",
-          "title": "Порог насыщенности",
-          "subtitle": "Минимальная насыщенность HCT при включенном Chroma Boost",
-          "icon": "tune",
-          "min": 30.0,
-          "max": 120.0,
-          "step": 5.0,
-          "unit": "",
-          "default": 55.0
-        },
-        {
-          "type": "switch",
-          "key": "custom_color_override",
-          "title": "Использовать свой цвет вместо обоев",
-          "subtitle": "Игнорировать рабочий стол и строить палитру из выбранного цвета",
-          "icon": "colorize",
-          "default": false
-        },
-        {
-          "type": "color",
-          "key": "custom_seed_color",
-          "title": "Пользовательский цвет",
-          "subtitle": "Базовый цвет темы в формате #HEX",
-          "icon": "format_color_fill",
-          "default": "#6750A4"
-        }
-      ]
-    },
-    {
-      "id": "wallpaper_source",
-      "header": "Источник обоев рабочего стола",
-      "footer": "Поддерживает Hyprland, SWWW, SwayBG, WBG, Quickshell, Nitrogen, Feh, KDE, GNOME, Cosmic, XFCE и Windows SPI.",
-      "items": [
-        {
-          "type": "segmented",
-          "key": "wallpaper_mode",
-          "title": "Режим обнаружения",
-          "subtitle": "Автоматический опрос системы или указание конкретного файла",
-          "icon": "wallpaper",
-          "default": "auto",
-          "options": [
-            { "label": "Автоопределение", "value": "auto" },
-            { "label": "Указать файл", "value": "manual" }
-          ]
-        },
-        {
-          "type": "file",
-          "key": "custom_wallpaper_path",
-          "title": "Файл обоев (ручной режим)",
-          "subtitle": "Путь к изображению (JPEG, PNG, WEBP, BMP)",
-          "icon": "image",
-          "is_directory": false,
-          "extensions": ["jpg", "jpeg", "png", "webp", "bmp"],
-          "default": ""
-        }
-      ]
-    },
-    {
-      "id": "watcher",
-      "header": "Автоматическое отслеживание",
-      "items": [
-        {
-          "type": "switch",
-          "key": "watcher_enabled",
-          "title": "Фоновый наблюдатель",
-          "subtitle": "Автоматически перекрашивать MandaGram при смене обоев",
-          "icon": "sync",
-          "default": true
-        },
-        {
-          "type": "slider",
-          "key": "check_interval_sec",
-          "title": "Интервал проверки обоев",
-          "subtitle": "Период опроса файла (в секундах)",
-          "icon": "timer",
-          "min": 1.0,
-          "max": 30.0,
-          "step": 1.0,
-          "unit": " сек",
-          "default": 3.0
-        },
-        {
-          "type": "switch",
-          "key": "notify_on_change",
-          "title": "Уведомления в интерфейсе",
-          "subtitle": "Показывать всплывающее сообщение при смене палитры",
-          "icon": "notifications",
-          "default": true
-        }
-      ]
-    },
-    {
-      "id": "actions",
-      "header": "Управление и сервис",
-      "items": [
-        {
-          "type": "button_row",
-          "buttons": [
-            {
-              "id": "sync_now",
-              "label": "Обновить сейчас",
-              "style": "filled",
-              "icon": "refresh",
-              "action": "sync_theme"
-            },
-            {
-              "id": "reset_btn",
-              "label": "Сбросить настройки",
-              "style": "outlined",
-              "icon": "restart_alt",
-              "action": "reset_settings"
-            },
-            {
-              "id": "reload_btn",
-              "label": "Перезагрузить плагин",
-              "style": "tonal",
-              "icon": "sync",
-              "action": "plugin_reload"
-            },
-            {
-              "id": "restart_app",
-              "label": "Перезапуск MandaGram",
-              "style": "destructive",
-              "icon": "power_settings_new",
-              "action": "system_restart"
-            }
-          ]
-        }
-      ]
-    }
-  ]
-})JSON";
+static const char* s_settings_json = R"JSON([
+  {
+    "key": "style",
+    "title": "Стиль палитры",
+    "description": "Алгоритм генерации палитры Material 3 Monet",
+    "type": "select",
+    "default": "tonal_spot",
+    "section": "Палитра",
+    "options": [
+      {"value": "tonal_spot", "label": "Tonal Spot", "description": "Сбалансированная палитра Material You"},
+      {"value": "vibrant", "label": "Vibrant", "description": "Яркие и насыщенные цвета"},
+      {"value": "expressive", "label": "Expressive", "description": "Выразительные и контрастные акценты"},
+      {"value": "fidelity", "label": "Fidelity", "description": "Максимально близко к ключевому цвету"},
+      {"value": "content", "label": "Content", "description": "Адаптивные оттенки контента"},
+      {"value": "rainbow", "label": "Rainbow", "description": "Радужные переливы"},
+      {"value": "fruit_salad", "label": "Fruit Salad", "description": "Игривая фруктовая палитра"},
+      {"value": "monochrome", "label": "Monochrome", "description": "Строгая монохромная тема"},
+      {"value": "neutral", "label": "Neutral", "description": "Нейтральные спокойные тона"}
+    ]
+  },
+  {
+    "key": "amoled",
+    "title": "Режим AMOLED",
+    "description": "Абсолютно черный цвет фона для OLED экранов",
+    "type": "switch",
+    "default": "true",
+    "section": "Отображение"
+  },
+  {
+    "key": "theme_mode",
+    "title": "Тема оформления",
+    "description": "Светлая, темная или синхронизация с системой",
+    "type": "select",
+    "default": "auto",
+    "section": "Отображение",
+    "options": [
+      {"value": "auto", "label": "Автоматически", "description": "По системной теме"},
+      {"value": "dark", "label": "Темная", "description": "Принудительно темная"},
+      {"value": "light", "label": "Светлая", "description": "Принудительно светлая"}
+    ]
+  },
+  {
+    "key": "contrast_level",
+    "title": "Контрастность",
+    "description": "Уровень контраста от -100 до 100",
+    "type": "slider",
+    "default": "0",
+    "min": -100,
+    "max": 100,
+    "step": 5,
+    "section": "Палитра"
+  },
+  {
+    "key": "extended_fidelity",
+    "title": "Расширенная точность",
+    "description": "Сохранять точный оттенок исходного изображения",
+    "type": "switch",
+    "default": "false",
+    "section": "Палитра"
+  },
+  {
+    "key": "chroma_boost",
+    "title": "Усиление цветности",
+    "description": "Повышать насыщенность тусклых обоев",
+    "type": "switch",
+    "default": "true",
+    "section": "Цвет"
+  },
+  {
+    "key": "target_chroma",
+    "title": "Целевая цветность",
+    "description": "Желаемый уровень насыщенности акцентов от 30 до 120",
+    "type": "slider",
+    "default": "55",
+    "min": 30,
+    "max": 120,
+    "step": 5,
+    "section": "Цвет"
+  },
+  {
+    "key": "custom_color_override",
+    "title": "Ручной цвет",
+    "description": "Использовать указанный HEX-цвет вместо обоев",
+    "type": "switch",
+    "default": "false",
+    "section": "Цвет"
+  },
+  {
+    "key": "custom_seed_color",
+    "title": "HEX сид-цвет",
+    "description": "Цвет в формате #RRGGBB при включенном ручном цвете",
+    "type": "text",
+    "default": "#2A82E4",
+    "section": "Цвет"
+  },
+  {
+    "key": "wallpaper_mode",
+    "title": "Источник обоев",
+    "description": "Автоматическое определение рабочего стола или файл",
+    "type": "select",
+    "default": "auto",
+    "section": "Источник",
+    "options": [
+      {"value": "auto", "label": "Автоопределение", "description": "Из системы Windows или Linux"},
+      {"value": "manual", "label": "Указать файл", "description": "Использовать путь к картинке"}
+    ]
+  },
+  {
+    "key": "custom_wallpaper_path",
+    "title": "Путь к обоям",
+    "description": "Путь к файлу изображения при ручном источнике",
+    "type": "file",
+    "default": "",
+    "section": "Источник"
+  },
+  {
+    "key": "watcher_enabled",
+    "title": "Автообновление",
+    "description": "Следить за сменой обоев рабочего стола в реальном времени",
+    "type": "switch",
+    "default": "true",
+    "section": "Мониторинг"
+  },
+  {
+    "key": "check_interval_sec",
+    "title": "Интервал проверки",
+    "description": "Частота проверки обоев в секундах от 1 до 60",
+    "type": "slider",
+    "default": "5",
+    "min": 1,
+    "max": 60,
+    "step": 1,
+    "section": "Мониторинг"
+  }
+])JSON";
 
-extern "C" PLUGIN_EXPORT const char* mandagram_plugin_get_settings_schema(void) {
-    return s_schema_json;
+extern "C" PLUGIN_EXPORT const char* mandagram_plugin_settings(void) {
+    return s_settings_json;
+}
+
+static std::string read_setting_string(const char* key, const std::string& def_val) {
+    if (g_api && g_api->get_setting) {
+        char buf[512] = {0};
+        int32_t len = g_api->get_setting("WallpaperTheme", key, buf, sizeof(buf));
+        if (len > 0) {
+            return std::string(buf);
+        }
+    }
+    return def_val;
+}
+
+static bool read_setting_bool(const char* key, bool def_val) {
+    std::string val = read_setting_string(key, def_val ? "true" : "false");
+    return (val == "true" || val == "1" || val == "yes" || val == "on");
+}
+
+static int read_setting_int(const char* key, int def_val) {
+    std::string val = read_setting_string(key, std::to_string(def_val));
+    try {
+        return std::stoi(val);
+    } catch (...) {
+        return def_val;
+    }
 }
 
 #if defined(_WIN32)
@@ -742,25 +674,23 @@ static void parse_ini_stream(std::istream& is) {
     }
 }
 
-static void load_theme_config() {
-    if (g_api && g_api->get_setting_string && g_api->get_setting_bool) {
-        g_style = g_api->get_setting_string("style", g_style.c_str());
-        g_amoled = g_api->get_setting_bool("amoled", g_amoled);
-        g_chroma_boost = g_api->get_setting_bool("chroma_boost", g_chroma_boost);
-        if (g_api->get_setting_double) {
-            g_target_chroma = g_api->get_setting_double("target_chroma", g_target_chroma);
-            g_contrast_level = g_api->get_setting_double("contrast_level", g_contrast_level);
-            g_check_interval_sec = g_api->get_setting_double("check_interval_sec", g_check_interval_sec);
-        }
-        g_extended_fidelity = g_api->get_setting_bool("extended_fidelity", g_extended_fidelity);
-        g_theme_mode = g_api->get_setting_string("theme_mode", g_theme_mode.c_str());
-        g_wallpaper_mode = g_api->get_setting_string("wallpaper_mode", g_wallpaper_mode.c_str());
-        g_custom_wallpaper_path = g_api->get_setting_string("custom_wallpaper_path", g_custom_wallpaper_path.c_str());
-        g_custom_color_override = g_api->get_setting_bool("custom_color_override", g_custom_color_override);
-        g_custom_seed_color = g_api->get_setting_string("custom_seed_color", g_custom_seed_color.c_str());
-        g_watcher_enabled = g_api->get_setting_bool("watcher_enabled", g_watcher_enabled);
-        g_notify_on_change = g_api->get_setting_bool("notify_on_change", g_notify_on_change);
-    }
+static bool load_theme_config() {
+    std::string s_style = read_setting_string("style", g_style);
+    bool s_amoled = read_setting_bool("amoled", g_amoled);
+    std::string s_theme_mode = read_setting_string("theme_mode", g_theme_mode);
+    int s_contrast_int = read_setting_int("contrast_level", (int)(g_contrast_level * 100.0));
+    double s_contrast = (double)s_contrast_int / 100.0;
+    bool s_ext_fid = read_setting_bool("extended_fidelity", g_extended_fidelity);
+    bool s_chroma_boost = read_setting_bool("chroma_boost", g_chroma_boost);
+    int s_target_chroma_int = read_setting_int("target_chroma", (int)g_target_chroma);
+    double s_target_chroma = (double)s_target_chroma_int;
+    bool s_custom_override = read_setting_bool("custom_color_override", g_custom_color_override);
+    std::string s_custom_color = read_setting_string("custom_seed_color", g_custom_seed_color);
+    std::string s_wp_mode = read_setting_string("wallpaper_mode", g_wallpaper_mode);
+    std::string s_wp_path = read_setting_string("custom_wallpaper_path", g_custom_wallpaper_path);
+    bool s_watcher = read_setting_bool("watcher_enabled", g_watcher_enabled);
+    int s_interval = read_setting_int("check_interval_sec", (int)g_check_interval_sec);
+    if (s_interval < 1) s_interval = 1;
 
     std::string primary_path = get_primary_config_path();
     if (file_exists(primary_path)) {
@@ -775,6 +705,36 @@ static void load_theme_config() {
         std::ifstream ifs(fallback_conf);
         parse_ini_stream(ifs);
     }
+
+    bool changed = (g_style != s_style ||
+                    g_amoled != s_amoled ||
+                    g_theme_mode != s_theme_mode ||
+                    std::abs(g_contrast_level - s_contrast) > 0.001 ||
+                    g_extended_fidelity != s_ext_fid ||
+                    g_chroma_boost != s_chroma_boost ||
+                    std::abs(g_target_chroma - s_target_chroma) > 0.001 ||
+                    g_custom_color_override != s_custom_override ||
+                    g_custom_seed_color != s_custom_color ||
+                    g_wallpaper_mode != s_wp_mode ||
+                    g_custom_wallpaper_path != s_wp_path ||
+                    g_watcher_enabled != s_watcher ||
+                    (int)g_check_interval_sec != s_interval);
+
+    g_style = s_style;
+    g_amoled = s_amoled;
+    g_theme_mode = s_theme_mode;
+    g_contrast_level = s_contrast;
+    g_extended_fidelity = s_ext_fid;
+    g_chroma_boost = s_chroma_boost;
+    g_target_chroma = s_target_chroma;
+    g_custom_color_override = s_custom_override;
+    g_custom_seed_color = s_custom_color;
+    g_wallpaper_mode = s_wp_mode;
+    g_custom_wallpaper_path = s_wp_path;
+    g_watcher_enabled = s_watcher;
+    g_check_interval_sec = (double)s_interval;
+
+    return changed;
 }
 
 static void save_theme_config() {
@@ -928,14 +888,12 @@ static int sync_wallpaper_theme() {
         );
         g_api->log_info(TAG, log_buf);
 
-        if (g_notify_on_change && g_api->show_bulletin) {
-            char notify_buf[128];
-            snprintf(notify_buf, sizeof(notify_buf), "Тема обновлена (0x%06X, %s)", ((unsigned int)color) & 0xFFFFFF, g_style.c_str());
-            g_api->show_bulletin(notify_buf, 0);
-        }
+
     }
     return (int)color;
 }
+
+extern "C" PLUGIN_EXPORT void mandagram_plugin_on_settings_reset(void);
 
 extern "C" PLUGIN_EXPORT void mandagram_plugin_on_setting_changed(const char* key, const char* new_value_json) {
     if (!key || !new_value_json) return;
@@ -1005,9 +963,7 @@ extern "C" PLUGIN_EXPORT void mandagram_plugin_on_settings_reset(void) {
     save_theme_config();
     sync_wallpaper_theme();
 
-    if (g_api && g_api->show_bulletin) {
-        g_api->show_bulletin("Настройки темы сброшены", 0);
-    }
+
 }
 
 static void watcher_loop() {
@@ -1021,19 +977,21 @@ static void watcher_loop() {
             g_cv.wait_for(lk, std::chrono::milliseconds(ms), []{ return !g_running.load(); });
         }
         if (!g_running.load()) break;
-        if (!g_watcher_enabled) continue;
-        if (g_custom_color_override) continue;
+
+        bool config_changed = load_theme_config();
+        if (!g_watcher_enabled && !config_changed) continue;
 
         std::string cur_path = (g_wallpaper_mode == "manual" && !g_custom_wallpaper_path.empty())
             ? g_custom_wallpaper_path
             : detect_wallpaper();
 
-        if (cur_path.empty()) continue;
         struct stat st;
-        if (stat(cur_path.c_str(), &st) != 0) continue;
-        if (cur_path != last_path || st.st_mtime != last_mtime) {
+        bool file_ok = (!cur_path.empty() && stat(cur_path.c_str(), &st) == 0);
+        time_t cur_mtime = file_ok ? st.st_mtime : 0;
+
+        if (config_changed || cur_path != last_path || cur_mtime != last_mtime) {
             last_path = cur_path;
-            last_mtime = st.st_mtime;
+            last_mtime = cur_mtime;
             sync_wallpaper_theme();
         }
     }
