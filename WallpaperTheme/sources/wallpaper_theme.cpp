@@ -31,7 +31,7 @@ static const char* TAG = "WallpaperTheme";
 
 static const PluginMetadata s_metadata = {
     "WallpaperTheme",
-    "1.2.0",
+    "1.3.0",
     "@NeoKirilX & @NeoPlugins",
     "динамическая тема material 3 monet из обоев рабочего стола",
     MANDAGRAM_PLUGIN_API_VERSION
@@ -49,7 +49,11 @@ static std::thread g_watcher_thread;
 static std::condition_variable g_cv;
 static std::mutex g_cv_mutex;
 static std::mutex g_sync_mutex;
+static bool g_config_ini_loaded = false;
 
+static std::string g_color_source = "wallpaper";
+static std::string g_custom_seed_color = "#2A82E4";
+static bool        g_open_picker = false;
 static std::string g_style = "tonal_spot";
 static bool        g_amoled = true;
 static bool        g_chroma_boost = true;
@@ -60,12 +64,49 @@ static std::string g_theme_mode = "auto";
 static std::string g_wallpaper_mode = "auto";
 static std::string g_custom_wallpaper_path = "";
 static bool        g_custom_color_override = false;
-static std::string g_custom_seed_color = "#6750A4";
 static bool        g_watcher_enabled = true;
 static double      g_check_interval_sec = 3.0;
 static bool        g_notify_on_change = true;
 
 static const char* s_settings_json = R"JSON([
+  {
+    "key": "color_source",
+    "title": "Источник цвета",
+    "description": "Обои рабочего стола, готовый акцент или свой цвет",
+    "type": "select",
+    "default": "wallpaper",
+    "section": "Источник",
+    "options": [
+      {"value": "wallpaper", "label": "Обои рабочего стола", "description": "Автоматически извлекать из текущих обоев системы"},
+      {"value": "custom_color", "label": "Свой цвет (HEX / Пикер)", "description": "Использовать произвольный цвет из настроек"},
+      {"value": "preset_blue", "label": "Синий (Telegram Blue)", "description": "Классический Telegram синий #2A82E4"},
+      {"value": "preset_purple", "label": "Фиолетовый (Monet Purple)", "description": "Глубокий пурпурный #6750A4"},
+      {"value": "preset_green", "label": "Изумрудный (Emerald)", "description": "Насыщенный зеленый #006C51"},
+      {"value": "preset_red", "label": "Рубиновый (Ruby Red)", "description": "Яркий красный #B3261E"},
+      {"value": "preset_orange", "label": "Оранжевый (Vibrant Orange)", "description": "Теплый оранжевый #E65100"},
+      {"value": "preset_amber", "label": "Янтарный (Warm Amber)", "description": "Золотистый янтарный #C67D00"},
+      {"value": "preset_pink", "label": "Розовый (Rose Pink)", "description": "Нежно-розовый #D81B60"},
+      {"value": "preset_teal", "label": "Бирюзовый (Teal)", "description": "Морская волна #00838F"},
+      {"value": "preset_mint", "label": "Мятный (Fresh Mint)", "description": "Свежая мята #2E7D32"},
+      {"value": "preset_lavender", "label": "Лавандовый (Lavender)", "description": "Мягкая лаванда #7E57C2"}
+    ]
+  },
+  {
+    "key": "custom_seed_color",
+    "title": "HEX акцент",
+    "description": "Произвольный цвет палитры в формате #RRGGBB",
+    "type": "text",
+    "default": "#2A82E4",
+    "section": "Источник"
+  },
+  {
+    "key": "open_picker",
+    "title": "Открыть пикер цвета",
+    "description": "Открыть окно палитры для выбора любого цвета",
+    "type": "switch",
+    "default": "false",
+    "section": "Источник"
+  },
   {
     "key": "style",
     "title": "Стиль палитры",
@@ -86,6 +127,17 @@ static const char* s_settings_json = R"JSON([
     ]
   },
   {
+    "key": "contrast_level",
+    "title": "Контрастность",
+    "description": "Уровень контрастности и четкости от -100 до 100",
+    "type": "slider",
+    "default": "0",
+    "min": "-100",
+    "max": "100",
+    "step": "5",
+    "section": "Палитра"
+  },
+  {
     "key": "amoled",
     "title": "Режим AMOLED",
     "description": "Абсолютно черный цвет фона для OLED экранов",
@@ -101,21 +153,10 @@ static const char* s_settings_json = R"JSON([
     "default": "auto",
     "section": "Отображение",
     "options": [
-      {"value": "auto", "label": "Автоматически", "description": "По системной теме"},
-      {"value": "dark", "label": "Темная", "description": "Принудительно темная"},
-      {"value": "light", "label": "Светлая", "description": "Принудительно светлая"}
+      {"value": "auto", "label": "Системная", "description": "Автоматически следовать за темой клиента"},
+      {"value": "dark", "label": "Темная", "description": "Принудительно темная тема Material 3"},
+      {"value": "light", "label": "Светлая", "description": "Принудительно светлая тема Material 3"}
     ]
-  },
-  {
-    "key": "contrast_level",
-    "title": "Контрастность",
-    "description": "Уровень контраста от -100 до 100",
-    "type": "slider",
-    "default": "0",
-    "min": "-100",
-    "max": "100",
-    "step": "5",
-    "section": "Палитра"
   },
   {
     "key": "extended_fidelity",
@@ -128,7 +169,7 @@ static const char* s_settings_json = R"JSON([
   {
     "key": "chroma_boost",
     "title": "Усиление цветности",
-    "description": "Повышать насыщенность тусклых обоев",
+    "description": "Повышать насыщенность тусклых цветов",
     "type": "switch",
     "default": "true",
     "section": "Цвет"
@@ -145,28 +186,12 @@ static const char* s_settings_json = R"JSON([
     "section": "Цвет"
   },
   {
-    "key": "custom_color_override",
-    "title": "Ручной цвет",
-    "description": "Использовать указанный HEX-цвет вместо обоев",
-    "type": "switch",
-    "default": "false",
-    "section": "Цвет"
-  },
-  {
-    "key": "custom_seed_color",
-    "title": "HEX сид-цвет",
-    "description": "Цвет в формате #RRGGBB при включенном ручном цвете",
-    "type": "text",
-    "default": "#2A82E4",
-    "section": "Цвет"
-  },
-  {
     "key": "wallpaper_mode",
-    "title": "Источник обоев",
-    "description": "Автоматическое определение рабочего стола или файл",
+    "title": "Источник файла обоев",
+    "description": "Автоопределение или свой путь к картинке",
     "type": "select",
     "default": "auto",
-    "section": "Источник",
+    "section": "Обои",
     "options": [
       {"value": "auto", "label": "Автоопределение", "description": "Из системы Windows или Linux"},
       {"value": "manual", "label": "Указать файл", "description": "Использовать путь к картинке"}
@@ -178,11 +203,11 @@ static const char* s_settings_json = R"JSON([
     "description": "Путь к файлу изображения при ручном источнике",
     "type": "text",
     "default": "",
-    "section": "Источник"
+    "section": "Обои"
   },
   {
     "key": "watcher_enabled",
-    "title": "Автообновление",
+    "title": "Автообновление обоев",
     "description": "Следить за сменой обоев рабочего стола в реальном времени",
     "type": "switch",
     "default": "true",
@@ -190,7 +215,7 @@ static const char* s_settings_json = R"JSON([
   },
   {
     "key": "check_interval_sec",
-    "title": "Интервал проверки",
+    "title": "Интервал проверки обоев",
     "description": "Частота проверки обоев в секундах от 1 до 60",
     "type": "slider",
     "default": "5",
@@ -657,7 +682,9 @@ static void parse_ini_stream(std::istream& is) {
         std::string k = trim(t.substr(0, eq));
         std::string v = trim(t.substr(eq + 1));
 
-        if (k == "style") g_style = v;
+        if (k == "color_source") g_color_source = v;
+        else if (k == "custom_seed_color") g_custom_seed_color = v;
+        else if (k == "style") g_style = v;
         else if (k == "amoled") g_amoled = (v == "true" || v == "1");
         else if (k == "chroma_boost") g_chroma_boost = (v == "true" || v == "1");
         else if (k == "target_chroma") g_target_chroma = atof(v.c_str());
@@ -667,7 +694,6 @@ static void parse_ini_stream(std::istream& is) {
         else if (k == "wallpaper_mode") g_wallpaper_mode = v;
         else if (k == "custom_wallpaper_path") g_custom_wallpaper_path = v;
         else if (k == "custom_color_override") g_custom_color_override = (v == "true" || v == "1");
-        else if (k == "custom_seed_color") g_custom_seed_color = v;
         else if (k == "watcher_enabled") g_watcher_enabled = (v == "true" || v == "1");
         else if (k == "check_interval_sec") g_check_interval_sec = atof(v.c_str());
         else if (k == "notify_on_change") g_notify_on_change = (v == "true" || v == "1");
@@ -675,6 +701,25 @@ static void parse_ini_stream(std::istream& is) {
 }
 
 static bool load_theme_config() {
+    if (!g_config_ini_loaded) {
+        g_config_ini_loaded = true;
+        std::string primary_path = get_primary_config_path();
+        if (file_exists(primary_path)) {
+            std::ifstream ifs(primary_path);
+            parse_ini_stream(ifs);
+        }
+        const char* home_env = getenv("HOME");
+        std::string home = home_env ? home_env : "";
+        std::string fallback_conf = home + "/.config/mandagram/monet_theme.conf";
+        if (primary_path != fallback_conf && file_exists(fallback_conf)) {
+            std::ifstream ifs(fallback_conf);
+            parse_ini_stream(ifs);
+        }
+    }
+
+    std::string s_color_source = read_setting_string("color_source", g_color_source);
+    std::string s_custom_color = read_setting_string("custom_seed_color", g_custom_seed_color);
+    bool s_open_picker = read_setting_bool("open_picker", g_open_picker);
     std::string s_style = read_setting_string("style", g_style);
     bool s_amoled = read_setting_bool("amoled", g_amoled);
     std::string s_theme_mode = read_setting_string("theme_mode", g_theme_mode);
@@ -685,28 +730,16 @@ static bool load_theme_config() {
     int s_target_chroma_int = read_setting_int("target_chroma", (int)g_target_chroma);
     double s_target_chroma = (double)s_target_chroma_int;
     bool s_custom_override = read_setting_bool("custom_color_override", g_custom_color_override);
-    std::string s_custom_color = read_setting_string("custom_seed_color", g_custom_seed_color);
     std::string s_wp_mode = read_setting_string("wallpaper_mode", g_wallpaper_mode);
     std::string s_wp_path = read_setting_string("custom_wallpaper_path", g_custom_wallpaper_path);
     bool s_watcher = read_setting_bool("watcher_enabled", g_watcher_enabled);
     int s_interval = read_setting_int("check_interval_sec", (int)g_check_interval_sec);
     if (s_interval < 1) s_interval = 1;
 
-    std::string primary_path = get_primary_config_path();
-    if (file_exists(primary_path)) {
-        std::ifstream ifs(primary_path);
-        parse_ini_stream(ifs);
-    }
-
-    const char* home_env = getenv("HOME");
-    std::string home = home_env ? home_env : "";
-    std::string fallback_conf = home + "/.config/mandagram/monet_theme.conf";
-    if (primary_path != fallback_conf && file_exists(fallback_conf)) {
-        std::ifstream ifs(fallback_conf);
-        parse_ini_stream(ifs);
-    }
-
-    bool changed = (g_style != s_style ||
+    bool changed = (g_color_source != s_color_source ||
+                    g_custom_seed_color != s_custom_color ||
+                    g_open_picker != s_open_picker ||
+                    g_style != s_style ||
                     g_amoled != s_amoled ||
                     g_theme_mode != s_theme_mode ||
                     std::abs(g_contrast_level - s_contrast) > 0.001 ||
@@ -714,12 +747,14 @@ static bool load_theme_config() {
                     g_chroma_boost != s_chroma_boost ||
                     std::abs(g_target_chroma - s_target_chroma) > 0.001 ||
                     g_custom_color_override != s_custom_override ||
-                    g_custom_seed_color != s_custom_color ||
                     g_wallpaper_mode != s_wp_mode ||
                     g_custom_wallpaper_path != s_wp_path ||
                     g_watcher_enabled != s_watcher ||
                     (int)g_check_interval_sec != s_interval);
 
+    g_color_source = s_color_source;
+    g_custom_seed_color = s_custom_color;
+    g_open_picker = s_open_picker;
     g_style = s_style;
     g_amoled = s_amoled;
     g_theme_mode = s_theme_mode;
@@ -728,7 +763,6 @@ static bool load_theme_config() {
     g_chroma_boost = s_chroma_boost;
     g_target_chroma = s_target_chroma;
     g_custom_color_override = s_custom_override;
-    g_custom_seed_color = s_custom_color;
     g_wallpaper_mode = s_wp_mode;
     g_custom_wallpaper_path = s_wp_path;
     g_watcher_enabled = s_watcher;
@@ -747,6 +781,8 @@ static void save_theme_config() {
 
     std::ofstream ofs(primary_path);
     if (ofs.is_open()) {
+        ofs << "color_source=" << g_color_source << "\n";
+        ofs << "custom_seed_color=" << g_custom_seed_color << "\n";
         ofs << "style=" << g_style << "\n";
         ofs << "contrast_level=" << g_contrast_level << "\n";
         ofs << "extended_fidelity=" << (g_extended_fidelity ? "true" : "false") << "\n";
@@ -755,7 +791,6 @@ static void save_theme_config() {
         ofs << "chroma_boost=" << (g_chroma_boost ? "true" : "false") << "\n";
         ofs << "target_chroma=" << g_target_chroma << "\n";
         ofs << "custom_color_override=" << (g_custom_color_override ? "true" : "false") << "\n";
-        ofs << "custom_seed_color=" << g_custom_seed_color << "\n";
         ofs << "wallpaper_mode=" << g_wallpaper_mode << "\n";
         ofs << "custom_wallpaper_path=" << g_custom_wallpaper_path << "\n";
         ofs << "watcher_enabled=" << (g_watcher_enabled ? "true" : "false") << "\n";
@@ -771,6 +806,8 @@ static void save_theme_config() {
         if (primary_path != fallback_conf) {
             std::ofstream fofs(fallback_conf);
             if (fofs.is_open()) {
+                fofs << "color_source=" << g_color_source << "\n";
+                fofs << "custom_seed_color=" << g_custom_seed_color << "\n";
                 fofs << "style=" << g_style << "\n";
                 fofs << "amoled=" << (g_amoled ? "true" : "false") << "\n";
                 fofs << "chroma_boost=" << (g_chroma_boost ? "true" : "false") << "\n";
@@ -781,14 +818,15 @@ static void save_theme_config() {
 
 static int sync_wallpaper_theme() {
     std::lock_guard<std::mutex> lock(g_sync_mutex);
-    load_theme_config();
 
     bool attached = false;
     JNIEnv* env = get_jni_env(&attached);
     if (!env) return 0;
 
     std::string wp;
-    if (g_custom_color_override) {
+    if (g_color_source != "wallpaper") {
+        wp = g_color_source;
+    } else if (g_custom_color_override) {
         wp = "custom_color";
     } else if (g_wallpaper_mode == "manual" && !g_custom_wallpaper_path.empty()) {
         wp = g_custom_wallpaper_path;
@@ -812,7 +850,7 @@ static int sync_wallpaper_theme() {
     jmethodID midFull = env->GetStaticMethodID(
         clsHelper,
         "updateThemeFull",
-        "(Ljava/lang/String;Ljava/lang/String;ZZDDZLjava/lang/String;ZLjava/lang/String;)I"
+        "(Ljava/lang/String;Ljava/lang/String;ZZDDZLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;)I"
     );
     if (env->ExceptionCheck()) {
         env->ExceptionClear();
@@ -822,6 +860,7 @@ static int sync_wallpaper_theme() {
         jstring jPath = env->NewStringUTF(wp.c_str());
         jstring jStyle = env->NewStringUTF(g_style.c_str());
         jstring jThemeMode = env->NewStringUTF(g_theme_mode.c_str());
+        jstring jColorSource = env->NewStringUTF(g_color_source.c_str());
         jstring jCustomColor = env->NewStringUTF(g_custom_seed_color.c_str());
 
         color = env->CallStaticIntMethod(
@@ -835,6 +874,7 @@ static int sync_wallpaper_theme() {
             (jdouble)g_contrast_level,
             (jboolean)g_extended_fidelity,
             jThemeMode,
+            jColorSource,
             (jboolean)g_custom_color_override,
             jCustomColor
         );
@@ -842,6 +882,7 @@ static int sync_wallpaper_theme() {
         env->DeleteLocalRef(jPath);
         env->DeleteLocalRef(jStyle);
         env->DeleteLocalRef(jThemeMode);
+        env->DeleteLocalRef(jColorSource);
         env->DeleteLocalRef(jCustomColor);
     } else {
         jmethodID midUpdate = env->GetStaticMethodID(
@@ -879,16 +920,14 @@ static int sync_wallpaper_theme() {
         snprintf(
             log_buf,
             sizeof(log_buf),
-            "палитра monet обновлена: стиль=%s amoled=%d contrast=%.1f color=0x%08X источник=%s",
+            "палитра monet обновлена: источник=%s стиль=%s amoled=%d contrast=%.1f color=0x%08X",
+            g_color_source.c_str(),
             g_style.c_str(),
             g_amoled ? 1 : 0,
             g_contrast_level,
-            (unsigned int)color,
-            wp.c_str()
+            (unsigned int)color
         );
         g_api->log_info(TAG, log_buf);
-
-
     }
     return (int)color;
 }
@@ -903,10 +942,16 @@ extern "C" PLUGIN_EXPORT void mandagram_plugin_on_setting_changed(const char* ke
         val = val.substr(1, val.size() - 2);
     }
 
-    if (strcmp(key, "style") == 0) {
+    if (strcmp(key, "color_source") == 0) {
+        g_color_source = val;
+    } else if (strcmp(key, "custom_seed_color") == 0) {
+        g_custom_seed_color = val;
+    } else if (strcmp(key, "open_picker") == 0) {
+        g_open_picker = (val == "true" || val == "1");
+    } else if (strcmp(key, "style") == 0) {
         g_style = val;
     } else if (strcmp(key, "contrast_level") == 0) {
-        g_contrast_level = atof(val.c_str());
+        g_contrast_level = atof(val.c_str()) / 100.0;
     } else if (strcmp(key, "extended_fidelity") == 0) {
         g_extended_fidelity = (val == "true" || val == "1");
     } else if (strcmp(key, "amoled") == 0) {
@@ -919,8 +964,6 @@ extern "C" PLUGIN_EXPORT void mandagram_plugin_on_setting_changed(const char* ke
         g_target_chroma = atof(val.c_str());
     } else if (strcmp(key, "custom_color_override") == 0) {
         g_custom_color_override = (val == "true" || val == "1");
-    } else if (strcmp(key, "custom_seed_color") == 0) {
-        g_custom_seed_color = val;
     } else if (strcmp(key, "wallpaper_mode") == 0) {
         g_wallpaper_mode = val;
     } else if (strcmp(key, "custom_wallpaper_path") == 0) {
@@ -945,6 +988,9 @@ extern "C" PLUGIN_EXPORT void mandagram_plugin_on_setting_changed(const char* ke
 }
 
 extern "C" PLUGIN_EXPORT void mandagram_plugin_on_settings_reset(void) {
+    g_color_source = "wallpaper";
+    g_custom_seed_color = "#2A82E4";
+    g_open_picker = false;
     g_style = "tonal_spot";
     g_amoled = true;
     g_chroma_boost = true;
@@ -955,44 +1001,87 @@ extern "C" PLUGIN_EXPORT void mandagram_plugin_on_settings_reset(void) {
     g_wallpaper_mode = "auto";
     g_custom_wallpaper_path = "";
     g_custom_color_override = false;
-    g_custom_seed_color = "#6750A4";
     g_watcher_enabled = true;
     g_check_interval_sec = 3.0;
     g_notify_on_change = true;
 
     save_theme_config();
     sync_wallpaper_theme();
-
-
 }
 
 static void watcher_loop() {
     std::string last_path;
     time_t last_mtime = 0;
+    int tick_count = 0;
+
     while (g_running.load()) {
         {
             std::unique_lock<std::mutex> lk(g_cv_mutex);
-            int ms = (int)(g_check_interval_sec * 1000);
-            if (ms < 500) ms = 500;
-            g_cv.wait_for(lk, std::chrono::milliseconds(ms), []{ return !g_running.load(); });
+            g_cv.wait_for(lk, std::chrono::milliseconds(100), []{ return !g_running.load(); });
         }
         if (!g_running.load()) break;
 
+        bool picker_active = false;
+        bool attached = false;
+        JNIEnv* env = get_jni_env(&attached);
+        if (env) {
+            jclass clsHelper = find_app_class(env, "com.mandagram.plugin.monet.MonetWallpaperEngine");
+            if (clsHelper) {
+                if (g_open_picker) {
+                    g_open_picker = false;
+                    jmethodID midOpenPicker = env->GetStaticMethodID(clsHelper, "openColorPickerDialog", "(Ljava/lang/String;)V");
+                    if (midOpenPicker) {
+                        jstring jHex = env->NewStringUTF(g_custom_seed_color.c_str());
+                        env->CallStaticVoidMethod(clsHelper, midOpenPicker, jHex);
+                        env->DeleteLocalRef(jHex);
+                        if (env->ExceptionCheck()) env->ExceptionClear();
+                    }
+                }
+
+                jmethodID midGetPicked = env->GetStaticMethodID(clsHelper, "getPickedColorHex", "()Ljava/lang/String;");
+                if (midGetPicked) {
+                    jstring jPicked = (jstring)env->CallStaticObjectMethod(clsHelper, midGetPicked);
+                    if (env->ExceptionCheck()) env->ExceptionClear();
+                    if (jPicked) {
+                        const char* str = env->GetStringUTFChars(jPicked, nullptr);
+                        if (str && str[0] != '\0') {
+                            g_custom_seed_color = str;
+                            g_color_source = "custom_color";
+                            picker_active = true;
+                        }
+                        if (str) env->ReleaseStringUTFChars(jPicked, str);
+                        env->DeleteLocalRef(jPicked);
+                    }
+                }
+            }
+            if (attached) detach_jni_env();
+        }
+
         bool config_changed = load_theme_config();
-        if (!g_watcher_enabled && !config_changed) continue;
-
-        std::string cur_path = (g_wallpaper_mode == "manual" && !g_custom_wallpaper_path.empty())
-            ? g_custom_wallpaper_path
-            : detect_wallpaper();
-
-        struct stat st;
-        bool file_ok = (!cur_path.empty() && stat(cur_path.c_str(), &st) == 0);
-        time_t cur_mtime = file_ok ? st.st_mtime : 0;
-
-        if (config_changed || cur_path != last_path || cur_mtime != last_mtime) {
-            last_path = cur_path;
-            last_mtime = cur_mtime;
+        if (picker_active || config_changed) {
+            save_theme_config();
             sync_wallpaper_theme();
+        }
+
+        tick_count++;
+        int interval_ticks = (int)(g_check_interval_sec * 10.0);
+        if (interval_ticks < 5) interval_ticks = 5;
+
+        if (g_watcher_enabled && g_color_source == "wallpaper" && tick_count >= interval_ticks) {
+            tick_count = 0;
+            std::string cur_path = (g_wallpaper_mode == "manual" && !g_custom_wallpaper_path.empty())
+                ? g_custom_wallpaper_path
+                : detect_wallpaper();
+
+            struct stat st;
+            bool file_ok = (!cur_path.empty() && stat(cur_path.c_str(), &st) == 0);
+            time_t cur_mtime = file_ok ? st.st_mtime : 0;
+
+            if (cur_path != last_path || cur_mtime != last_mtime) {
+                last_path = cur_path;
+                last_mtime = cur_mtime;
+                sync_wallpaper_theme();
+            }
         }
     }
 }
@@ -1009,7 +1098,7 @@ extern "C" PLUGIN_EXPORT bool mandagram_plugin_init(const PluginApi* api) {
     if (!api) return false;
     g_api = api;
 
-    g_api->log_info(TAG, "инициализация WallpaperTheme v1.2.0");
+    g_api->log_info(TAG, "инициализация WallpaperTheme v1.3.0");
 
     load_theme_config();
 

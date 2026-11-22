@@ -9,14 +9,32 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Map;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import sun.misc.Unsafe;
 
 public class MonetWallpaperEngine implements Runnable {
+    private static final int ACTION_THEME = 1;
+    private static final int ACTION_PICKER = 2;
+    private static volatile int sCurrentAction = ACTION_THEME;
+    private static volatile String sPickerInitialHex = "";
     private static volatile Object sPendingScheme = null;
     private static volatile Object sCustomScheme = null;
     private static volatile long sPendingPacked = 0L;
     private static volatile Boolean sPendingIsDark = null;
     private static final MonetWallpaperEngine sInstance = new MonetWallpaperEngine();
+    private static final AtomicBoolean sPickerOpen = new AtomicBoolean(false);
+    private static volatile String sPickedColorHex = null;
+    private static Unsafe sUnsafe = null;
+
+    static {
+        try {
+            Field f = Unsafe.class.getDeclaredField("theUnsafe");
+            f.setAccessible(true);
+            sUnsafe = (Unsafe) f.get(null);
+        } catch (Throwable t) {
+            t.printStackTrace();
+        }
+    }
 
     public static Object getActiveCustomScheme() {
         return sCustomScheme;
@@ -35,6 +53,24 @@ public class MonetWallpaperEngine implements Runnable {
         } catch (Throwable t) {
             return 0;
         }
+    }
+
+    public static void openColorPickerDialog(final String currentHex) {
+        if (sPickerOpen.compareAndSet(false, true)) {
+            sPickerInitialHex = (currentHex != null) ? currentHex : "";
+            sCurrentAction = ACTION_PICKER;
+            if (SwingUtilities.isEventDispatchThread()) {
+                sInstance.run();
+            } else {
+                SwingUtilities.invokeLater(sInstance);
+            }
+        }
+    }
+
+    public static String getPickedColorHex() {
+        String res = sPickedColorHex;
+        sPickedColorHex = null;
+        return res;
     }
 
     public static int extractSeedColor(String filePath) {
@@ -102,8 +138,75 @@ public class MonetWallpaperEngine implements Runnable {
         }
     }
 
-    public static Object buildColorScheme(long seedColor, boolean isDark, boolean isAmoled, String styleName) {
-        return buildColorScheme(seedColor, isDark, isAmoled, styleName, 0.0, false);
+    private static long adjustColorTone(long packedColor, double deltaTone) {
+        int argb = (int) (packedColor >>> 32);
+        try {
+            ClassLoader cl = MonetWallpaperEngine.class.getClassLoader();
+            Class<?> clsHct = Class.forName("com.materialkolor.hct.Hct", true, cl);
+            Object companion = clsHct.getField("Companion").get(null);
+            Method mFromInt = companion.getClass().getMethod("fromInt", int.class);
+            Object hct = mFromInt.invoke(companion, argb);
+
+            Method mGetHue = clsHct.getMethod("getHue");
+            Method mGetChroma = clsHct.getMethod("getChroma");
+            Method mGetTone = clsHct.getMethod("getTone");
+            double hue = (Double) mGetHue.invoke(hct);
+            double chroma = (Double) mGetChroma.invoke(hct);
+            double tone = (Double) mGetTone.invoke(hct);
+
+            double targetTone = Math.max(0.0, Math.min(100.0, tone + deltaTone));
+            Method mFrom = companion.getClass().getMethod("from", double.class, double.class, double.class);
+            Object adjHct = mFrom.invoke(companion, hue, chroma, targetTone);
+            Method mToInt = clsHct.getMethod("toInt");
+            int newArgb = (Integer) mToInt.invoke(adjHct);
+            return ((long) (newArgb & 0xFFFFFFFFL)) << 32;
+        } catch (Throwable t) {
+            return packedColor;
+        }
+    }
+
+    private static void updateSchemeField(Object scheme, String fieldName, double deltaTone) {
+        if (sUnsafe == null || scheme == null) return;
+        try {
+            Field f = scheme.getClass().getDeclaredField(fieldName);
+            long offset = sUnsafe.objectFieldOffset(f);
+            long oldVal = sUnsafe.getLong(scheme, offset);
+            long newVal = adjustColorTone(oldVal, deltaTone);
+            sUnsafe.putLong(scheme, offset, newVal);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void enhanceColorSchemeContrast(Object scheme, boolean isDark, boolean isAmoled, double contrastLevel) {
+        if (scheme == null || Math.abs(contrastLevel) < 0.001) return;
+        double c = Math.max(-1.0, Math.min(1.0, contrastLevel));
+        if (isDark) {
+            updateSchemeField(scheme, "surfaceContainer", c * 22.0);
+            updateSchemeField(scheme, "surfaceContainerLow", c * 18.0);
+            updateSchemeField(scheme, "surfaceContainerLowest", c * 14.0);
+            updateSchemeField(scheme, "surfaceContainerHigh", c * 26.0);
+            updateSchemeField(scheme, "surfaceContainerHighest", c * 30.0);
+            updateSchemeField(scheme, "surfaceVariant", c * 24.0);
+            updateSchemeField(scheme, "outline", c * 25.0);
+            updateSchemeField(scheme, "outlineVariant", c * 28.0);
+            updateSchemeField(scheme, "onSurface", c * 10.0);
+            updateSchemeField(scheme, "onSurfaceVariant", c * 16.0);
+            if (!isAmoled) {
+                updateSchemeField(scheme, "surface", -c * 5.0);
+                updateSchemeField(scheme, "background", -c * 5.0);
+                updateSchemeField(scheme, "surfaceDim", -c * 5.0);
+            }
+        } else {
+            updateSchemeField(scheme, "surfaceContainer", -c * 16.0);
+            updateSchemeField(scheme, "surfaceContainerLow", -c * 12.0);
+            updateSchemeField(scheme, "surfaceContainerHigh", -c * 20.0);
+            updateSchemeField(scheme, "surfaceContainerHighest", -c * 24.0);
+            updateSchemeField(scheme, "surfaceVariant", -c * 18.0);
+            updateSchemeField(scheme, "outline", -c * 25.0);
+            updateSchemeField(scheme, "outlineVariant", -c * 22.0);
+            updateSchemeField(scheme, "onSurface", -c * 12.0);
+            updateSchemeField(scheme, "onSurfaceVariant", -c * 16.0);
+        }
     }
 
     public static Object buildColorScheme(long seedColor, boolean isDark, boolean isAmoled, String styleName, double contrastLevel, boolean isExtendedFidelity) {
@@ -145,7 +248,7 @@ public class MonetWallpaperEngine implements Runnable {
                 int.class, Object.class
             );
 
-            return mDyn.invoke(null,
+            Object scheme = mDyn.invoke(null,
                 seedColor,
                 isDark,
                 isAmoled,
@@ -157,6 +260,9 @@ public class MonetWallpaperEngine implements Runnable {
                 4088,
                 null
             );
+
+            enhanceColorSchemeContrast(scheme, isDark, isAmoled, contrastLevel);
+            return scheme;
         } catch (Throwable t) {
             t.printStackTrace();
             return null;
@@ -164,6 +270,24 @@ public class MonetWallpaperEngine implements Runnable {
     }
 
     public void run() {
+        int act = sCurrentAction;
+        if (act == ACTION_PICKER) {
+            try {
+                int curColor = parseColorHex(sPickerInitialHex);
+                java.awt.Color initial = (curColor != 0) ? new java.awt.Color(curColor, false) : new java.awt.Color(0x2A, 0x82, 0xE4);
+                java.awt.Color chosen = javax.swing.JColorChooser.showDialog(null, "Material 3 Monet Accent Color", initial);
+                if (chosen != null) {
+                    sPickedColorHex = String.format("#%02X%02X%02X", chosen.getRed(), chosen.getGreen(), chosen.getBlue());
+                }
+            } catch (Throwable t) {
+                t.printStackTrace();
+            } finally {
+                sPickerOpen.set(false);
+                sCurrentAction = ACTION_THEME;
+            }
+            return;
+        }
+
         try {
             Object scheme = sPendingScheme;
             long packed = sPendingPacked;
@@ -175,18 +299,15 @@ public class MonetWallpaperEngine implements Runnable {
             Class<?> clsThemeKt = Class.forName("com.mandagram.ui.theme.ThemeKt", true, cl);
             Field fScheme = clsThemeKt.getDeclaredField("ExteraMonetEveningRedDarkScheme");
 
-            Field fUnsafe = Unsafe.class.getDeclaredField("theUnsafe");
-            fUnsafe.setAccessible(true);
-            Unsafe unsafe = (Unsafe) fUnsafe.get(null);
-            Object base = unsafe.staticFieldBase(fScheme);
-            long offset = unsafe.staticFieldOffset(fScheme);
-            unsafe.putObject(base, offset, scheme);
+            Object base = sUnsafe.staticFieldBase(fScheme);
+            long offset = sUnsafe.staticFieldOffset(fScheme);
+            sUnsafe.putObject(base, offset, scheme);
 
             try {
                 Field fSchemePis = clsThemeKt.getDeclaredField("ExteraMonetPistachioDarkScheme");
-                Object basePis = unsafe.staticFieldBase(fSchemePis);
-                long offsetPis = unsafe.staticFieldOffset(fSchemePis);
-                unsafe.putObject(basePis, offsetPis, scheme);
+                Object basePis = sUnsafe.staticFieldBase(fSchemePis);
+                long offsetPis = sUnsafe.staticFieldOffset(fSchemePis);
+                sUnsafe.putObject(basePis, offsetPis, scheme);
             } catch (Throwable ignored) {
             }
 
@@ -238,6 +359,7 @@ public class MonetWallpaperEngine implements Runnable {
         sPendingScheme = scheme;
         sPendingPacked = packed;
         sPendingIsDark = explicitDark;
+        sCurrentAction = ACTION_THEME;
         if (SwingUtilities.isEventDispatchThread()) {
             sInstance.run();
         } else {
@@ -250,8 +372,35 @@ public class MonetWallpaperEngine implements Runnable {
         return applyCustomScheme(scheme, packed, null);
     }
 
+    public static int resolveColorFromSource(String colorSource, String customColorHex, String filePath) {
+        if ("preset_blue".equals(colorSource)) return 0xFF2A82E4;
+        if ("preset_purple".equals(colorSource)) return 0xFF6750A4;
+        if ("preset_green".equals(colorSource)) return 0xFF006C51;
+        if ("preset_red".equals(colorSource)) return 0xFFB3261E;
+        if ("preset_orange".equals(colorSource)) return 0xFFE65100;
+        if ("preset_amber".equals(colorSource)) return 0xFFC67D00;
+        if ("preset_pink".equals(colorSource)) return 0xFFD81B60;
+        if ("preset_teal".equals(colorSource)) return 0xFF00838F;
+        if ("preset_mint".equals(colorSource)) return 0xFF2E7D32;
+        if ("preset_lavender".equals(colorSource)) return 0xFF7E57C2;
+
+        if ("custom_color".equals(colorSource) || "custom".equals(colorSource) || "picker".equals(colorSource)) {
+            int c = parseColorHex(customColorHex);
+            if (c != 0) return c;
+        }
+
+        if (filePath != null && !filePath.isEmpty() && !"custom_color".equals(filePath)) {
+            int c = extractSeedColor(filePath);
+            if (c != 0) return c;
+        }
+
+        int c = parseColorHex(customColorHex);
+        if (c != 0) return c;
+        return 0xFF2A82E4;
+    }
+
     public static int updateTheme(String filePath, String styleName, boolean isAmoled, boolean chromaBoost) {
-        return updateThemeFull(filePath, styleName, isAmoled, chromaBoost, 55.0, 0.0, false, "auto", false, "");
+        return updateThemeFull(filePath, styleName, isAmoled, chromaBoost, 55.0, 0.0, false, "auto", "wallpaper", false, "");
     }
 
     public static int updateThemeFull(
@@ -263,15 +412,16 @@ public class MonetWallpaperEngine implements Runnable {
         double contrastLevel,
         boolean isExtendedFidelity,
         String themeMode,
+        String colorSource,
         boolean customColorOverride,
         String customColorHex
     ) {
         int rawColor = 0;
-        if (customColorOverride && customColorHex != null && !customColorHex.isEmpty()) {
+        if (customColorOverride && (colorSource == null || "wallpaper".equals(colorSource))) {
             rawColor = parseColorHex(customColorHex);
         }
         if (rawColor == 0) {
-            rawColor = extractSeedColor(filePath);
+            rawColor = resolveColorFromSource(colorSource, customColorHex, filePath);
         }
         if (rawColor == 0) return 0;
 
