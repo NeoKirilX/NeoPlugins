@@ -112,9 +112,9 @@ static const char* s_settings_json = R"JSON([
     "description": "Уровень контраста от -100 до 100",
     "type": "slider",
     "default": "0",
-    "min": -100,
-    "max": 100,
-    "step": 5,
+    "min": "-100",
+    "max": "100",
+    "step": "5",
     "section": "Палитра"
   },
   {
@@ -139,9 +139,9 @@ static const char* s_settings_json = R"JSON([
     "description": "Желаемый уровень насыщенности акцентов от 30 до 120",
     "type": "slider",
     "default": "55",
-    "min": 30,
-    "max": 120,
-    "step": 5,
+    "min": "30",
+    "max": "120",
+    "step": "5",
     "section": "Цвет"
   },
   {
@@ -176,7 +176,7 @@ static const char* s_settings_json = R"JSON([
     "key": "custom_wallpaper_path",
     "title": "Путь к обоям",
     "description": "Путь к файлу изображения при ручном источнике",
-    "type": "file",
+    "type": "text",
     "default": "",
     "section": "Источник"
   },
@@ -194,9 +194,9 @@ static const char* s_settings_json = R"JSON([
     "description": "Частота проверки обоев в секундах от 1 до 60",
     "type": "slider",
     "default": "5",
-    "min": 1,
-    "max": 60,
-    "step": 1,
+    "min": "1",
+    "max": "60",
+    "step": "1",
     "section": "Мониторинг"
   }
 ])JSON";

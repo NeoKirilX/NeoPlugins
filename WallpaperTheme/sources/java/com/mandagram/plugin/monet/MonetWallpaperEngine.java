@@ -205,14 +205,29 @@ public class MonetWallpaperEngine implements Runnable {
             Object seedEveningRed = clsMonetSeed.getField("EVENING_RED").get(null);
             Object seedPistachio = clsMonetSeed.getField("PISTACHIO").get(null);
             Method mSetSeed = clsTheme.getMethod("setSeed", clsMonetSeed);
+            Method mGetSeedColor = clsTheme.getMethod("getSeedColor-0d7_KjU");
+            Method mGetColor = clsMonetSeed.getMethod("getColor-0d7_KjU");
 
-            if (packed != 0L) {
-                Method mSetSeedColor = clsTheme.getMethod("setSeedColor-8_81llA", long.class);
-                mSetSeedColor.invoke(themeInst, packed);
+            long curColor = ((Long) mGetSeedColor.invoke(themeInst)).longValue();
+            long colorEve = ((Long) mGetColor.invoke(seedEveningRed)).longValue();
+
+            Object targetSeed = (curColor == colorEve) ? seedPistachio : seedEveningRed;
+            mSetSeed.invoke(themeInst, targetSeed);
+
+            try {
+                Class<?> clsSnapshot = Class.forName("androidx.compose.runtime.snapshots.Snapshot", true, cl);
+                Object comp = clsSnapshot.getField("Companion").get(null);
+                Method mSend = comp.getClass().getMethod("sendApplyNotifications");
+                mSend.invoke(comp);
+            } catch (Throwable ignored) {
             }
 
-            mSetSeed.invoke(themeInst, seedPistachio);
-            mSetSeed.invoke(themeInst, seedEveningRed);
+            try {
+                for (java.awt.Window w : java.awt.Window.getWindows()) {
+                    w.repaint();
+                }
+            } catch (Throwable ignored) {
+            }
         } catch (Throwable t) {
             t.printStackTrace();
         }
