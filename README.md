@@ -1,4 +1,4 @@
-# 🌟 neoplugins — склад богоподобных плагинов
+# <img src="./resources/icons/star.svg" width="28" height="28" align="absmiddle" alt="" /> neoplugins — склад богоподобных плагинов
 
 добро пожаловать в святая святых, это официальный репозиторий всех исходников, сборок и тайных технологий от **@neokirilx** & **@neoplugins**
 
@@ -6,15 +6,15 @@
 
 ---
 
-## 🛰 святая троица проекта
+## <img src="./resources/icons/hub.svg" width="22" height="22" align="absmiddle" alt="" /> святая троица проекта
 
-- 👑 **батька и автор:** [@neokirilx](https://t.me/NeoKirilX)
-- 📢 **канал со сливами и новостями:** [@neoplugins](https://t.me/NeoPlugins) *(подпишись, иначе плагины перестанут запускаться)*
-- 🤖 **бот, раздающий кайф:** [@neopluginsbot](https://t.me/NeoPluginsBot)
+- <img src="./resources/icons/crown.svg" width="17" height="17" align="absmiddle" alt="" /> **батька и автор:** [@neokirilx](https://t.me/NeoKirilX)
+- <img src="./resources/icons/campaign.svg" width="17" height="17" align="absmiddle" alt="" /> **канал со сливами и новостями:** [@neoplugins](https://t.me/NeoPlugins) *(подпишись, иначе плагины перестанут запускаться)*
+- <img src="./resources/icons/smart_toy.svg" width="17" height="17" align="absmiddle" alt="" /> **бот, раздающий кайф:** [@neopluginsbot](https://t.me/NeoPluginsBot)
 
 ---
 
-## 📦 список плагинов
+## <img src="./resources/icons/inventory_2.svg" width="22" height="22" align="absmiddle" alt="" /> список плагинов
 
 ### `exmoji` — НЕ ЭКСТЕРА ЭМОДЗИ А ЭМОДЗИ БЫВШЕГО
 > *«НЕ ЭКСТЕРА ЭМОДЗИ А ЭМОДЗИ БЫВШЕГО! и вообще, зачем платить дурову $5 в месяц, если можно просто перехватить методы проекции сообщений?»*
@@ -70,7 +70,7 @@
 
 ---
 
-## ⚡ скилл для ии-кодинга (`skill/`)
+## <img src="./resources/icons/bolt.svg" width="22" height="22" align="absmiddle" alt="" /> скилл для ии-кодинга (`skill/`)
 
 > **главное, что уже зашито в память агенту**
 > - никакой песочницы нет — даже предпросмотр метаданных исполняет native-код, тестить ток в отдельном portable root
@@ -80,7 +80,7 @@
 
 собрал готовый скилл из официальной базы знаний **mandagram** для разработки нативных c ABI плагинов под **windows x64** и **linux x86_64** — внутри все **53 слота `PluginApi`** с ревизией движка `259fc5a3`, точные сигнатуры, лимиты буферов, заголовки SDK и готовые примеры
 
-### ✨ что внутри `skill/`
+### <img src="./resources/icons/auto_awesome.svg" width="19" height="19" align="absmiddle" alt="" /> что внутри `skill/`
 
 | раздел | что лежит внутри |
 | --- | --- |
@@ -92,7 +92,7 @@
 
 ![один скилл сразу под все ии-инструменты](./skill/banner.jpg)
 
-### ⚙ как поставить
+### <img src="./resources/icons/settings.svg" width="19" height="19" align="absmiddle" alt="" /> как поставить
 
 распакуй папку `mandagram-plugins` из [архива](./skill/mandagram-plugins-skill.zip) (или скопируй [прямо из репы](./skill/mandagram-plugins/)) в нужный каталог и перезапусти сессию
 
@@ -126,7 +126,7 @@
 ```
 
 <details>
-<summary><b>🌍 прочие инструменты для ии-кодинга</b></summary>
+<summary><img src="./resources/icons/public.svg" width="17" height="17" align="absmiddle" alt="" /> <b>прочие инструменты для ии-кодинга</b></summary>
 
 - **виндсурф** — положи в `.windsurf/skills/mandagram-plugins/` или подключи в глобальных правилах
 - **опенкод** — закинь в `~/.config/opencode/skills/mandagram-plugins/` или в `.opencode/skills/`
@@ -135,16 +135,16 @@
 
 </details>
 
-### ⬇ забрать
+### <img src="./resources/icons/download.svg" width="19" height="19" align="absmiddle" alt="" /> забрать
 
-- 📦 **готовый архив:** [`skill/mandagram-plugins-skill.zip`](./skill/mandagram-plugins-skill.zip)
-- 📂 **посмотреть файлы прямо тут:** [`skill/mandagram-plugins/`](./skill/mandagram-plugins/)
+- <img src="./resources/icons/folder_zip.svg" width="17" height="17" align="absmiddle" alt="" /> **готовый архив:** [`skill/mandagram-plugins-skill.zip`](./skill/mandagram-plugins-skill.zip)
+- <img src="./resources/icons/folder_open.svg" width="17" height="17" align="absmiddle" alt="" /> **посмотреть файлы прямо тут:** [`skill/mandagram-plugins/`](./skill/mandagram-plugins/)
 
 *после установки просто попроси агента сделать или дебажить плагин под mandagram — он сам откроет нужный справочник*
 
 ---
 
-## ⚠️ анти-скид предупреждение (для любителей ctrl+c)
+## <img src="./resources/icons/warning.svg" width="22" height="22" align="absmiddle" alt="" /> анти-скид предупреждение (для любителей ctrl+c)
 
 если у тебя зачесались ручки:
 - украсть исходники
