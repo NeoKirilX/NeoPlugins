@@ -1,6 +1,6 @@
 # 🌟 NeoPlugins — Склад Богоподобных Плагинов
 
-Добро пожаловать в святая святых. Это официальный репозиторий всех исходников, сборок и тайных технологий от **@NeoKirilX** & **@NeoPlugins**. 
+Добро пожаловать в святая святых. Это официальный репозиторий всех исходников, сборок и тайных технологий от **@NeoKirilX** & **@NeoPlugins**.
 
 Здесь куются нативные шедевры на чистейшем C++17 под капотом [MandaGram](https://github.com/GrapeS-T/MandaGram) без регистрации, смс и лишней шелухи.
 
@@ -67,6 +67,80 @@
 2. Хватаешь `WallpaperTheme.dll` (или `.so` если ты красноглазый линуксоид)
 3. Закидываешь в папку `plugins/` твоего клиента
 4. Заходишь в настройки -> Плагины -> Включаешь и наслаждаешься
+
+---
+
+## ⚡ Скилл для ИИ-кодинга (`skill/`)
+
+> **главное, что уже зашито в память агенту**
+> - никакой песочницы нет — даже предпросмотр метаданных исполняет native-код, тестить ток в отдельном portable root
+> - у abi нет deinit, unregister и проверки версии — конфиг читается строго до регистрации хуков
+> - баг after-хуков: подмена результата после обычного возврата не работает без флага `hasResultBeenSet`
+> - c++ обёртки молча режут буферы (1024 / 8192 / 2048 байт), а tdlib `408` не отменяет запрос
+
+собрал готовый скилл из официальной базы знаний **mandagram** для разработки нативных c abi плагинов под **windows x64** и **linux x86_64** — внутри все **53 слота `PluginApi`** с ревизией движка `259fc5a3`, точные сигнатуры, лимиты буферов, заголовки sdk и готовые примеры
+
+### ✨ что внутри `skill/`
+
+| раздел | что лежит внутри |
+| --- | --- |
+| [`skill/mandagram-plugins/SKILL.md`](./skill/mandagram-plugins/SKILL.md) | главная инструкция, грабли, порядок сборки и проверки |
+| [`skill/mandagram-plugins/references/`](./skill/mandagram-plugins/references/) | 5 справочников: все 53 слота api, хуки, compose, watchdog, рецепты |
+| [`skill/mandagram-plugins/resources/`](./skill/mandagram-plugins/resources/) | официальные заголовки sdk под c, c++ и zig |
+| [`skill/mandagram-plugins/examples/`](./skill/mandagram-plugins/examples/) | рабочие примеры `hello`, `plain` и `chat_counter` |
+| [`skill/mandagram-plugins-skill.zip`](./skill/mandagram-plugins-skill.zip) | готовый zip-архив для быстрой установки в один клик |
+
+![один скилл сразу под все ии-инструменты](./skill/banner.jpg)
+
+### ⚙ как поставить
+
+распакуй папку `mandagram-plugins` из [архива](./skill/mandagram-plugins-skill.zip) (или скопируй [прямо из репы](./skill/mandagram-plugins/)) в нужный каталог и перезапусти сессию
+
+#### » клод код
+*глобально для всех проектов или локально в корне репы*
+```text
+~/.claude/skills/mandagram-plugins/
+./.claude/skills/mandagram-plugins/
+```
+
+#### » курсор
+*работает через папку skills или как обычное правило в rules*
+```text
+~/.cursor/skills/mandagram-plugins/
+./.cursor/skills/mandagram-plugins/
+./.cursor/rules/mandagram-plugins.mdc
+```
+
+#### » антигравити
+*подхватится автоматически через progressive disclosure*
+```text
+~/.gemini/config/skills/mandagram-plugins/
+./.agents/skills/mandagram-plugins/
+```
+
+#### » кодекс
+*положи папку в каталог скиллов и кодекс сам увидит описание*
+```text
+~/.codex/skills/mandagram-plugins/
+./.codex/skills/mandagram-plugins/
+```
+
+<details>
+<summary><b>🌍 прочие инструменты для ии-кодинга</b></summary>
+
+- **виндсурф** — положи в `.windsurf/skills/mandagram-plugins/` или подключи в глобальных правилах
+- **опенкод** — закинь в `~/.config/opencode/skills/mandagram-plugins/` или в `.opencode/skills/`
+- **джемини кли** — положи в `~/.gemini/skills/mandagram-plugins/` или подключи в контекст
+- **любой другой агент** — просто скопируй содержимое главного файла в системный промпт или `AGENTS.md`
+
+</details>
+
+### ⬇ забрать
+
+- 📦 **готовый архив:** [`skill/mandagram-plugins-skill.zip`](./skill/mandagram-plugins-skill.zip)
+- 📂 **посмотреть файлы прямо тут:** [`skill/mandagram-plugins/`](./skill/mandagram-plugins/)
+
+*после установки просто попроси агента сделать или дебажить плагин под mandagram — он сам откроет нужный справочник*
 
 ---
 
