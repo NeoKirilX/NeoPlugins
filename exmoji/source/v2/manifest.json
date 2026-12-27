@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "exmoji",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "mode": "trusted-dotnet",
   "sdkMajor": 1,
   "abiMajor": 1,
@@ -28,8 +28,8 @@
       ],
       "returnType": "System.Void",
       "static": false,
-      "patchType": "NeoPlugins.Exmoji.ExmojiPatches",
-      "postfix": "OnAcceptPostfix",
+      "patchType": "NeoPlugins.Exmoji.AcceptPatch",
+      "postfix": "OnPostfix",
       "required": true,
       "priority": 100
     },
@@ -43,8 +43,8 @@
       ],
       "returnType": "MandaGram.Core.UserProfile",
       "static": false,
-      "patchType": "NeoPlugins.Exmoji.ExmojiPatches",
-      "postfix": "OnProjectProfileUserPostfix",
+      "patchType": "NeoPlugins.Exmoji.ProjectProfileUserPatch",
+      "postfix": "OnPostfix",
       "required": true,
       "priority": 100
     },
@@ -61,8 +61,8 @@
       ],
       "returnType": "System.Threading.Tasks.Task<MandaGram.Core.SentMessage[]>",
       "static": false,
-      "patchType": "NeoPlugins.Exmoji.ExmojiPatches",
-      "prefix": "OnSendAsyncPrefix",
+      "patchType": "NeoPlugins.Exmoji.SendAsyncPatch",
+      "prefix": "OnPrefix",
       "required": true,
       "priority": 100
     },
@@ -78,8 +78,8 @@
       ],
       "returnType": "System.Threading.Tasks.Task<MandaGram.Core.SentMessage>",
       "static": false,
-      "patchType": "NeoPlugins.Exmoji.ExmojiPatches",
-      "prefix": "OnEditAsyncPrefix",
+      "patchType": "NeoPlugins.Exmoji.EditAsyncPatch",
+      "prefix": "OnPrefix",
       "required": true,
       "priority": 100
     },
@@ -97,9 +97,105 @@
       ],
       "returnType": "System.Collections.Generic.List<MandaGram.Desktop.DesignSystem.Controls.RichSegment>",
       "static": true,
-      "patchType": "NeoPlugins.Exmoji.ExmojiPatches",
-      "prefix": "OnSegmentsPrefix",
+      "patchType": "NeoPlugins.Exmoji.SegmentsPatch",
+      "prefix": "OnPrefix",
       "required": true,
+      "priority": 100
+    },
+    {
+      "targetAssembly": "MandaGram.Desktop",
+      "targetType": "MandaGram.Desktop.Features.Conversation.ConversationPhotoBubble",
+      "targetMethod": "PrepareRichBody",
+      "genericArity": 0,
+      "parameterTypes": [
+        "MandaGram.Desktop.Features.Conversation.ConversationRow"
+      ],
+      "returnType": "System.Void",
+      "static": false,
+      "patchType": "NeoPlugins.Exmoji.PrepareRichBodyPatch",
+      "prefix": "OnPrefix",
+      "postfix": "OnPostfix",
+      "required": false,
+      "priority": 100
+    },
+    {
+      "targetAssembly": "MandaGram.Desktop",
+      "targetType": "MandaGram.Desktop.Features.Conversation.ConversationPhotoBubble",
+      "targetMethod": "AddInlineEmoji",
+      "genericArity": 0,
+      "parameterTypes": [
+        "Avalonia.Controls.TextBlock",
+        "MandaGram.Desktop.DesignSystem.Controls.RichSegment",
+        "System.Int32",
+        "Avalonia.Controls.Panel&"
+      ],
+      "returnType": "System.ValueTuple<System.Int64,Avalonia.Controls.Image,Avalonia.Controls.Control,System.Int32>",
+      "static": true,
+      "patchType": "NeoPlugins.Exmoji.AddInlineEmojiPatch",
+      "prefix": "OnPrefix",
+      "required": false,
+      "priority": 100
+    },
+    {
+      "targetAssembly": "MandaGram.Desktop",
+      "targetType": "MandaGram.Desktop.Features.Composer.ComposerExpressionPicker",
+      "targetMethod": "IsCustomEmojiFreeForPack",
+      "genericArity": 0,
+      "parameterTypes": [
+        "System.Int64"
+      ],
+      "returnType": "System.Boolean",
+      "static": false,
+      "patchType": "NeoPlugins.Exmoji.IsCustomEmojiFreeForPackPatch",
+      "postfix": "OnPostfix",
+      "required": false,
+      "priority": 100
+    },
+    {
+      "targetAssembly": "MandaGram.Desktop",
+      "targetType": "MandaGram.Desktop.Features.Composer.ComposerExpressionPicker",
+      "targetMethod": "SetNotice",
+      "genericArity": 0,
+      "parameterTypes": [
+        "System.String"
+      ],
+      "returnType": "System.Void",
+      "static": false,
+      "patchType": "NeoPlugins.Exmoji.SetNoticePatch",
+      "prefix": "OnPrefix",
+      "required": false,
+      "priority": 100
+    },
+    {
+      "targetAssembly": "MandaGram.Desktop",
+      "targetType": "MandaGram.Desktop.Features.Composer.ComposerExpressionPicker",
+      "targetMethod": "UseEmoji",
+      "genericArity": 0,
+      "parameterTypes": [
+        "System.String",
+        "System.Int64",
+        "System.String"
+      ],
+      "returnType": "System.Void",
+      "static": false,
+      "patchType": "NeoPlugins.Exmoji.UseEmojiPatch",
+      "postfix": "OnPostfix",
+      "required": false,
+      "priority": 100
+    },
+    {
+      "targetAssembly": "MandaGram.Desktop",
+      "targetType": "MandaGram.Desktop.Features.Composer.ComposerView",
+      "targetMethod": "Render",
+      "genericArity": 0,
+      "parameterTypes": [
+        "System.Boolean"
+      ],
+      "returnType": "System.Void",
+      "static": false,
+      "patchType": "NeoPlugins.Exmoji.ComposerRenderPatch",
+      "postfix": "OnPostfix",
+      "required": false,
       "priority": 100
     }
   ]

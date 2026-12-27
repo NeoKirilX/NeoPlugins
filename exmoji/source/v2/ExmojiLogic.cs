@@ -9,6 +9,7 @@ public static class ExmojiLogic
     public const string CustomEmojiKind = "custom_emoji";
     public const string TextUrlKind = "text_url";
     public const string DefaultFallbackEmoji = "\U0001F31F"; // 🌟
+    public const string NonPremiumNoticeText = "данные эмодзи могут видеть только пользователи расширения exmoji";
     private const string TgEmojiPrefix = "tg://emoji?id=";
 
     private readonly record struct Replacement(
@@ -16,6 +17,86 @@ public static class ExmojiLogic
         int End,
         string EmojiText,
         long EmojiId);
+
+    /// <summary>
+    /// Computes Telegram-style custom emoji size in DIPs:
+    /// - Emoji-only messages: 1 -> 68, 2 -> 54, 3 -> 42, 4 -> 34, 5 -> 28, 6+ -> max(22, ceil(font*1.48))
+    /// - Inline with text: max(21, ceil(font*1.45)), never smaller than the message font.
+    /// </summary>
+    public static int ComputeEmojiSize(int emojiCount, bool isEmojiOnly, double fontSize)
+    {
+        double safeFont = double.IsFinite(fontSize) && fontSize > 0 ? fontSize : 14.5;
+        int minInline = Math.Max((int)Math.Ceiling(safeFont * 1.45), (int)Math.Ceiling(safeFont + 5.0));
+
+        if (!isEmojiOnly || emojiCount <= 0)
+        {
+            return Math.Clamp(minInline, 21, 96);
+        }
+
+        return emojiCount switch
+        {
+            1 => 68,
+            2 => 54,
+            3 => 42,
+            4 => 34,
+            5 => 28,
+            _ => Math.Clamp(Math.Max(22, (int)Math.Ceiling(safeFont * 1.48)), 22, 96),
+        };
+    }
+
+    /// <summary>
+    /// Analyzes a formatted message body (including link-encoded exmoji emojis) to determine
+    /// whether it contains only custom emojis + whitespace and how many custom emojis it has.
+    /// </summary>
+    public static (bool IsEmojiOnly, int EmojiCount) AnalyzeEmojiBody(FormattedText? input)
+    {
+        if (input == null || string.IsNullOrEmpty(input.Text))
+        {
+            return (false, 0);
+        }
+
+        FormattedText normalized = TransformForDisplay(input);
+        string text = normalized.Text ?? "";
+        IReadOnlyList<MessageEntity> entities = normalized.Entities ?? Array.Empty<MessageEntity>();
+
+        var emojiRanges = new List<(int Start, int End)>();
+        foreach (MessageEntity e in entities)
+        {
+            if (e.Kind == CustomEmojiKind &&
+                e.Payload is EntityPayload.Id id && id.Value > 0 &&
+                e.Offset >= 0 && e.Length > 0 && e.Offset <= text.Length - e.Length)
+            {
+                emojiRanges.Add((e.Offset, e.Offset + e.Length));
+            }
+        }
+
+        if (emojiRanges.Count == 0)
+        {
+            return (false, 0);
+        }
+
+        // Check if every non-whitespace char belongs to a custom emoji range.
+        bool[] covered = new bool[text.Length];
+        foreach (var (start, end) in emojiRanges)
+        {
+            for (int i = start; i < end; i++)
+            {
+                covered[i] = true;
+            }
+        }
+
+        bool isOnly = true;
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (!covered[i] && !char.IsWhiteSpace(text[i]))
+            {
+                isOnly = false;
+                break;
+            }
+        }
+
+        return (isOnly, emojiRanges.Count);
+    }
 
     /// <summary>
     /// Parses a positive 64-bit custom emoji document ID from a tg://emoji?id=... URL.
@@ -28,17 +109,13 @@ public static class ExmojiLogic
             return false;
         }
 
-        int idx = url.IndexOf("tg://emoji?id=", StringComparison.OrdinalIgnoreCase);
-        int start;
-        if (idx >= 0)
-        {
-            start = idx + TgEmojiPrefix.Length;
-        }
-        else
+        int idx = url.IndexOf(TgEmojiPrefix, StringComparison.OrdinalIgnoreCase);
+        if (idx < 0)
         {
             return false;
         }
 
+        int start = idx + TgEmojiPrefix.Length;
         int end = start;
         while (end < url.Length && url[end] >= '0' && url[end] <= '9')
         {
@@ -54,22 +131,11 @@ public static class ExmojiLogic
                && emojiId > 0;
     }
 
-    /// <summary>
-    /// Transforms any link-encoded custom emojis (text_url, [e](tg://emoji?id=...), e(tg://emoji?id=...),
-    /// or bare tg://emoji?id=...) into native custom_emoji entities for display in RichText.
-    /// Returns the original reference if nothing changed.
-    /// </summary>
     public static FormattedText TransformForDisplay(FormattedText input)
     {
         return Transform(input, asCustomEmoji: true, out bool changed) is var result && changed ? result : input;
     }
 
-    /// <summary>
-    /// Transforms outgoing message text based on whether the active account has Telegram Premium:
-    /// - Premium: emits native custom_emoji entities (standard Telegram Premium emoji).
-    /// - Non-Premium: emits clean text_url entities pointing to tg://emoji?id=ID (renders as clean
-    ///   normal emoji on clients without exmoji and as full custom emoji on clients with exmoji).
-    /// </summary>
     public static FormattedText TransformForSend(FormattedText input, bool isPremium)
     {
         return Transform(input, asCustomEmoji: isPremium, out bool changed) is var result && changed ? result : input;
@@ -81,11 +147,9 @@ public static class ExmojiLogic
         string raw = input.Text ?? "";
         IReadOnlyList<MessageEntity> srcEntities = input.Entities ?? Array.Empty<MessageEntity>();
 
-        // Step 1: Rewrite text-based tg://emoji?id=... patterns into clean emoji + target entities.
         List<Replacement> replacements = FindTextReplacements(raw);
         if (replacements.Count == 0)
         {
-            // Fast path: check if any existing entity needs conversion.
             List<MessageEntity>? updated = null;
             for (int i = 0; i < srcEntities.Count; i++)
             {
@@ -101,7 +165,6 @@ public static class ExmojiLogic
             return changed ? new FormattedText(raw, updated!) : input;
         }
 
-        // Rebuild text while recording offset map deltas.
         var sb = new StringBuilder(raw.Length);
         var newEntities = new List<MessageEntity>(srcEntities.Count + replacements.Count);
         int cursor = 0;
@@ -126,7 +189,6 @@ public static class ExmojiLogic
             sb.Append(raw, cursor, raw.Length - cursor);
         }
 
-        // Shift and carry over non-conflicting existing entities.
         foreach (MessageEntity e in srcEntities)
         {
             if (e.Offset < 0 || e.Length <= 0 || e.Offset > raw.Length - e.Length)
@@ -137,7 +199,6 @@ public static class ExmojiLogic
             int oldStart = e.Offset;
             int oldEnd = e.Offset + e.Length;
 
-            // Drop text_url / url / custom_emoji entities that sat directly inside a replaced tg://emoji?id=... span.
             bool coveredByReplacement = false;
             foreach (Replacement r in replacements)
             {
@@ -173,7 +234,6 @@ public static class ExmojiLogic
             }
         }
 
-        // Keep entities deterministically ordered by offset, then descending length.
         newEntities.Sort((a, b) =>
         {
             int cmp = a.Offset.CompareTo(b.Offset);
@@ -258,7 +318,6 @@ public static class ExmojiLogic
             int start = patternStart;
             string emoji = DefaultFallbackEmoji;
 
-            // Format 1: [emoji](tg://emoji?id=12345)
             if (hasOpenParen && hasCloseParen && patternStart > lastEnd && raw[patternStart - 1] == ']')
             {
                 int bracketStart = raw.LastIndexOf('[', patternStart - 2);
@@ -274,7 +333,6 @@ public static class ExmojiLogic
                 }
             }
 
-            // Format 2: emoji(tg://emoji?id=12345) or emoji tg://emoji?id=12345
             if (!isMarkdown)
             {
                 if (TryExtractPrecedingEmoji(raw, lastEnd, patternStart, out int emojiStart, out string found))
@@ -327,7 +385,6 @@ public static class ExmojiLogic
             return false;
         }
 
-        // Reject plain ASCII letters/digits/whitespace/punctuation.
         if (cluster.Length == 1)
         {
             char c = cluster[0];
@@ -335,7 +392,6 @@ public static class ExmojiLogic
             {
                 return false;
             }
-            // Common BMP symbols/emojis (e.g. ⚡ U+26A1, ✨ U+2728, ⭐ U+2B50, ❤ U+2764, ✅ U+2705)
             return c is >= '\u203C' and <= '\u3299';
         }
 
@@ -367,7 +423,6 @@ public static class ExmojiLogic
                 continue;
             }
 
-            // Inside a replaced span: clamp start to emoji start, end to emoji end.
             int mappedStart = r.Start + delta;
             return isEnd ? mappedStart + r.EmojiText.Length : mappedStart;
         }
