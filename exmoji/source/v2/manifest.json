@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "exmoji",
-  "version": "2.3.0",
+  "version": "2.5.0",
   "mode": "trusted-dotnet",
   "sdkMajor": 1,
   "abiMajor": 1,

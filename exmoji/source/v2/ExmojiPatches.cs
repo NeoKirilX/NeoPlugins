@@ -64,7 +64,8 @@ internal static class ExmojiRuntime
         private void OnPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
         {
             if (e.Property == SelectableTextBlock.SelectionStartProperty ||
-                e.Property == SelectableTextBlock.SelectionEndProperty)
+                e.Property == SelectableTextBlock.SelectionEndProperty ||
+                e.Property == SelectableTextBlock.SelectionBrushProperty)
             {
                 ApplySelectionHighlight(_block);
             }
@@ -95,7 +96,8 @@ internal static class ExmojiRuntime
             int selEnd = Math.Max(block.SelectionStart, block.SelectionEnd);
             bool hasSelection = selEnd > selStart;
 
-            IBrush? accentBrush = hasSelection ? ResolveSelectionBrush(block) : null;
+            IBrush? rawSelBrush = hasSelection ? ResolveSelectionBrush(block) : null;
+            double overlayOpacity = rawSelBrush != null ? ComputeSelectionOverlayOpacity(rawSelBrush) : 0.45;
 
             int pos = 0;
             foreach (Inline inline in inlines)
@@ -113,13 +115,16 @@ internal static class ExmojiRuntime
                     bool selected = hasSelection && pos < selEnd && (pos + 1) > selStart;
                     if (container.Child is Panel outerPanel && SelectionTintLayers.TryGetValue(outerPanel, out Border? tint))
                     {
-                        if (selected && accentBrush != null)
+                        if (selected && rawSelBrush != null)
                         {
-                            tint.Background = accentBrush;
+                            outerPanel.Background = rawSelBrush;
+                            tint.Background = rawSelBrush;
+                            tint.Opacity = overlayOpacity;
                             tint.IsVisible = true;
                         }
                         else
                         {
+                            outerPanel.Background = null;
                             tint.IsVisible = false;
                         }
                     }
@@ -154,12 +159,41 @@ internal static class ExmojiRuntime
 
     private static IBrush ResolveSelectionBrush(Control control)
     {
-        if (control.TryFindResource("MaterialPrimaryBrush", control.ActualThemeVariant, out object? res) && res is ISolidColorBrush primary)
+        if (control is SelectableTextBlock stb && stb.SelectionBrush != null)
         {
-            return new SolidColorBrush(Color.FromArgb(88, primary.Color.R, primary.Color.G, primary.Color.B));
+            return stb.SelectionBrush;
         }
 
-        return new SolidColorBrush(Color.FromArgb(88, 52, 199, 123));
+        if (control.TryFindResource("MessageTextSelectionBrush", control.ActualThemeVariant, out object? msgSel) && msgSel is IBrush msb)
+        {
+            return msb;
+        }
+
+        if (control.TryFindResource("MaterialPrimaryBrush", control.ActualThemeVariant, out object? res) && res is IBrush primary)
+        {
+            return primary;
+        }
+
+        return new SolidColorBrush(Color.FromRgb(144, 202, 255));
+    }
+
+    private static double ComputeSelectionOverlayOpacity(IBrush brush)
+    {
+        if (brush is ISolidColorBrush solid)
+        {
+            double effectiveAlpha = solid.Color.A * solid.Opacity;
+            if (effectiveAlpha >= 180.0)
+            {
+                return 0.45;
+            }
+
+            if (effectiveAlpha > 1.0)
+            {
+                return Math.Clamp(115.0 / effectiveAlpha, 0.45, 0.85);
+            }
+        }
+
+        return 0.45;
     }
 
     internal static bool IsSelfPremium(object? backend)
@@ -394,10 +428,11 @@ internal static class ExmojiRuntime
         }
 
         object? session = t.GetField("session", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(composerView);
+        object? media = t.GetField("expressionMedia", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(composerView);
         object? targetNullable = t.GetProperty("target", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(composerView);
         if (session == null || targetNullable == null)
         {
-            overlay.Update(null, null, new List<ExmojiComposerOverlay.EmojiSpan>());
+            overlay.Update(null, null, null, new List<ExmojiComposerOverlay.EmojiSpan>());
             return;
         }
 
@@ -413,7 +448,7 @@ internal static class ExmojiRuntime
         object? draft = snapshot?.GetType().GetProperty("Draft", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(snapshot);
         if (draft == null)
         {
-            overlay.Update(session, input.Text, new List<ExmojiComposerOverlay.EmojiSpan>());
+            overlay.Update(session, media, input.Text, new List<ExmojiComposerOverlay.EmojiSpan>());
             return;
         }
 
@@ -447,7 +482,7 @@ internal static class ExmojiRuntime
             }
         }
 
-        overlay.Update(session, draftText ?? input.Text, spans);
+        overlay.Update(session, media, draftText ?? input.Text, spans);
     }
 }
 
