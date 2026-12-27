@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "exmoji",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "mode": "trusted-dotnet",
   "sdkMajor": 1,
   "abiMajor": 1,
@@ -236,6 +236,36 @@
       "returnType": "System.Void",
       "static": false,
       "patchType": "NeoPlugins.Exmoji.ComposerRenderPatch",
+      "postfix": "OnPostfix",
+      "required": false,
+      "priority": 100
+    },
+    {
+      "targetAssembly": "MandaGram.Desktop",
+      "targetType": "MandaGram.Desktop.Features.Conversation.ChatMediaFrames+LottieSource",
+      "targetMethod": "Read",
+      "genericArity": 0,
+      "parameterTypes": [
+        "MandaGram.Core.AnimationLimits",
+        "System.TimeSpan&"
+      ],
+      "returnType": "SkiaSharp.SKBitmap",
+      "static": false,
+      "patchType": "NeoPlugins.Exmoji.LottieSourceReadPatch",
+      "prefix": "OnPrefix",
+      "postfix": "OnPostfix",
+      "required": false,
+      "priority": 100
+    },
+    {
+      "targetAssembly": "MandaGram.Desktop",
+      "targetType": "MandaGram.Desktop.Features.Conversation.ChatMediaFrames+LottieSource",
+      "targetMethod": "Rewind",
+      "genericArity": 0,
+      "parameterTypes": [],
+      "returnType": "System.Boolean",
+      "static": false,
+      "patchType": "NeoPlugins.Exmoji.LottieSourceRewindPatch",
       "postfix": "OnPostfix",
       "required": false,
       "priority": 100

@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Avalonia;
@@ -544,6 +545,24 @@ public static class PrepareRichBodyPatch
 
                 ExmojiRuntime.AttachSelectionTracker(emojiBody);
             }
+
+            // Remove the chat bubble background for emoji-only messages (no text),
+            // and restore normal bubble chrome when the recycled row displays text.
+            if (__instance is Border bubble)
+            {
+                if (isEmojiOnly)
+                {
+                    bubble.SetValue(Border.BackgroundProperty, Brushes.Transparent);
+                    bubble.SetValue(Border.BorderThicknessProperty, default(Thickness));
+                    bubble.SetValue(Border.BoxShadowProperty, default(BoxShadows));
+                }
+                else
+                {
+                    bubble.ClearValue(Border.BackgroundProperty);
+                    bubble.ClearValue(Border.BorderThicknessProperty);
+                    bubble.ClearValue(Border.BoxShadowProperty);
+                }
+            }
         }
         catch { }
     }
@@ -691,5 +710,59 @@ public static class ComposerRenderPatch
     public static void OnPostfix(object __instance)
     {
         try { ExmojiRuntime.SyncComposerOverlay(__instance); } catch { }
+    }
+}
+
+/// <summary>
+/// Keeps CPU Skottie (.tgs) animations locked to real wall-clock time instead of
+/// falling into 20x-50x slow-motion when tlottie.dll is absent on 4-core CPUs.
+/// </summary>
+internal static class LottieClockState
+{
+    internal static readonly ConditionalWeakTable<object, Stopwatch> Clocks = new();
+    internal static FieldInfo? ElapsedField;
+}
+
+public static class LottieSourceReadPatch
+{
+    private static readonly TimeSpan MinCpuFrameDelay = TimeSpan.FromMilliseconds(33); // smooth 30 FPS
+
+    public static void OnPrefix(object __instance)
+    {
+        try
+        {
+            LottieClockState.ElapsedField ??= __instance.GetType().GetField("elapsed", BindingFlags.Instance | BindingFlags.NonPublic);
+            Stopwatch sw = LottieClockState.Clocks.GetValue(__instance, static _ => Stopwatch.StartNew());
+            LottieClockState.ElapsedField?.SetValue(__instance, sw.Elapsed.TotalSeconds);
+        }
+        catch { }
+    }
+
+    public static void OnPostfix(ref TimeSpan delay)
+    {
+        try
+        {
+            // Prevent 60-120fps CPU Skottie from starving the 2-thread NativeDecodePool.
+            if (delay > TimeSpan.Zero && delay < MinCpuFrameDelay)
+            {
+                delay = MinCpuFrameDelay;
+            }
+        }
+        catch { }
+    }
+}
+
+public static class LottieSourceRewindPatch
+{
+    public static void OnPostfix(object __instance)
+    {
+        try
+        {
+            if (LottieClockState.Clocks.TryGetValue(__instance, out Stopwatch? sw))
+            {
+                sw.Restart();
+            }
+        }
+        catch { }
     }
 }

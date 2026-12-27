@@ -20,27 +20,27 @@ public static class ExmojiLogic
 
     /// <summary>
     /// Computes Telegram-style custom emoji size in DIPs:
-    /// - Emoji-only messages: 1 -> 68, 2 -> 54, 3 -> 42, 4 -> 34, 5 -> 28, 6+ -> max(22, ceil(font*1.48))
-    /// - Inline with text: max(21, ceil(font*1.45)), never smaller than the message font.
+    /// - Emoji-only messages: 1 -> 112, 2 -> 84, 3 -> 64, 4 -> 50, 5 -> 40, 6+ -> 32
+    /// - Inline with text: max(22, ceil(font*1.50)), never smaller than the message font.
     /// </summary>
     public static int ComputeEmojiSize(int emojiCount, bool isEmojiOnly, double fontSize)
     {
         double safeFont = double.IsFinite(fontSize) && fontSize > 0 ? fontSize : 14.5;
-        int minInline = Math.Max((int)Math.Ceiling(safeFont * 1.45), (int)Math.Ceiling(safeFont + 5.0));
+        int minInline = Math.Max((int)Math.Ceiling(safeFont * 1.50), (int)Math.Ceiling(safeFont + 6.0));
 
         if (!isEmojiOnly || emojiCount <= 0)
         {
-            return Math.Clamp(minInline, 21, 96);
+            return Math.Clamp(minInline, 22, 128);
         }
 
         return emojiCount switch
         {
-            1 => 68,
-            2 => 54,
-            3 => 42,
-            4 => 34,
-            5 => 28,
-            _ => Math.Clamp(Math.Max(22, (int)Math.Ceiling(safeFont * 1.48)), 22, 96),
+            1 => 112,
+            2 => 84,
+            3 => 64,
+            4 => 50,
+            5 => 40,
+            _ => Math.Clamp(Math.Max(32, (int)Math.Ceiling(safeFont * 2.0)), 32, 128),
         };
     }
 
