@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "exmoji",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "mode": "trusted-dotnet",
   "sdkMajor": 1,
   "abiMajor": 1,
@@ -133,6 +133,48 @@
       "static": true,
       "patchType": "NeoPlugins.Exmoji.AddInlineEmojiPatch",
       "prefix": "OnPrefix",
+      "postfix": "OnPostfix",
+      "required": false,
+      "priority": 100
+    },
+    {
+      "targetAssembly": "MandaGram.Desktop",
+      "targetType": "MandaGram.Desktop.Features.Conversation.ConversationPhotoBubble",
+      "targetMethod": "UpdateReply",
+      "genericArity": 0,
+      "parameterTypes": [],
+      "returnType": "System.Void",
+      "static": false,
+      "patchType": "NeoPlugins.Exmoji.UpdateReplyPatch",
+      "postfix": "OnPostfix",
+      "required": false,
+      "priority": 100
+    },
+    {
+      "targetAssembly": "MandaGram.Desktop",
+      "targetType": "MandaGram.Desktop.Features.Conversation.ConversationView",
+      "targetMethod": "get_AnimateEmoji",
+      "genericArity": 0,
+      "parameterTypes": [],
+      "returnType": "System.Boolean",
+      "static": false,
+      "patchType": "NeoPlugins.Exmoji.AnimateEmojiPatch",
+      "postfix": "OnPostfix",
+      "required": false,
+      "priority": 100
+    },
+    {
+      "targetAssembly": "MandaGram.Core",
+      "targetType": "MandaGram.Core.AnimationLimits",
+      "targetMethod": "get_Item",
+      "genericArity": 0,
+      "parameterTypes": [
+        "MandaGram.Core.AnimationLimit"
+      ],
+      "returnType": "System.Boolean",
+      "static": false,
+      "patchType": "NeoPlugins.Exmoji.AnimationLimitsPatch",
+      "postfix": "OnPostfix",
       "required": false,
       "priority": 100
     },

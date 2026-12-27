@@ -4,15 +4,26 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Layout;
+using Avalonia.Media;
 using MandaGram.PluginSdk;
+using FormattedText = MandaGram.PluginSdk.FormattedText;
 
 namespace NeoPlugins.Exmoji;
 
 /// <summary>
-/// Shared state and helpers for exmoji v2.1.0 Harmony patches.
-/// Note: MandaGram.PluginHost.Trusted.HookSpec uses PatchType as its unique ID,
-/// so each hook in manifest.json points to its own tiny patch class below.
+/// Shared state and helpers for exmoji v2.2.0 Harmony patches.
+/// Fixes:
+/// - Unique patchType per hook (PluginHost.HookSpec.Id == PatchType)
+/// - Telegram-style emoji sizing (68/54/42/34/28/>=22 emoji-only, >=21 inline)
+/// - Breathing margin between adjacent emojis (no sticking)
+/// - Rounded corner clipping on WebM/video emoji backgrounds
+/// - Smooth autoplay (AnimateEmoji=true + ExtendedWorkers instead of 2-thread limit + animated replies)
+/// - Selection accent tint (MaterialPrimaryBrush ~32%) on selected inline emojis
+/// - Reply custom emoji loading & sizing (18px)
+/// - Composer live custom emoji overlay (no layout cycle!)
+/// - Unlocked custom emoji picker with exmoji notice
 /// </summary>
 internal static class ExmojiRuntime
 {
@@ -26,7 +37,6 @@ internal static class ExmojiRuntime
     private static readonly ConcurrentDictionary<Type, FieldInfo?> TextBackingFieldCache = new();
     private static readonly ConcurrentDictionary<Type, MethodInfo?> CloneMethodCache = new();
 
-    // Thread-local context set during ConversationPhotoBubble.PrepareRichBody
     [ThreadStatic]
     internal static bool InRichBody;
     [ThreadStatic]
@@ -35,6 +45,121 @@ internal static class ExmojiRuntime
     internal static int CurrentEmojiCount;
 
     private static readonly ConditionalWeakTable<Control, ExmojiComposerOverlay> Overlays = new();
+    private static readonly ConditionalWeakTable<SelectableTextBlock, SelectionTracker> SelectionTrackers = new();
+    private static readonly ConditionalWeakTable<Panel, Border> SelectionTintLayers = new();
+
+    private static readonly int LineBreakLayoutLength = Environment.NewLine.Length;
+
+    private sealed class SelectionTracker
+    {
+        private readonly SelectableTextBlock _block;
+
+        internal SelectionTracker(SelectableTextBlock block)
+        {
+            _block = block;
+            _block.PropertyChanged += OnPropertyChanged;
+        }
+
+        private void OnPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+        {
+            if (e.Property == SelectableTextBlock.SelectionStartProperty ||
+                e.Property == SelectableTextBlock.SelectionEndProperty)
+            {
+                ApplySelectionHighlight(_block);
+            }
+        }
+    }
+
+    internal static void AttachSelectionTracker(SelectableTextBlock block)
+    {
+        if (!SelectionTrackers.TryGetValue(block, out _))
+        {
+            SelectionTrackers.Add(block, new SelectionTracker(block));
+        }
+
+        ApplySelectionHighlight(block);
+    }
+
+    internal static void ApplySelectionHighlight(SelectableTextBlock block)
+    {
+        try
+        {
+            InlineCollection? inlines = block.Inlines;
+            if (inlines == null || inlines.Count == 0)
+            {
+                return;
+            }
+
+            int selStart = Math.Min(block.SelectionStart, block.SelectionEnd);
+            int selEnd = Math.Max(block.SelectionStart, block.SelectionEnd);
+            bool hasSelection = selEnd > selStart;
+
+            IBrush? accentBrush = hasSelection ? ResolveSelectionBrush(block) : null;
+
+            int pos = 0;
+            foreach (Inline inline in inlines)
+            {
+                if (inline is Run run)
+                {
+                    pos += run.Text?.Length ?? 0;
+                }
+                else if (inline is LineBreak)
+                {
+                    pos += LineBreakLayoutLength;
+                }
+                else if (inline is InlineUIContainer container)
+                {
+                    bool selected = hasSelection && pos < selEnd && (pos + 1) > selStart;
+                    if (container.Child is Panel outerPanel && SelectionTintLayers.TryGetValue(outerPanel, out Border? tint))
+                    {
+                        if (selected && accentBrush != null)
+                        {
+                            tint.Background = accentBrush;
+                            tint.IsVisible = true;
+                        }
+                        else
+                        {
+                            tint.IsVisible = false;
+                        }
+                    }
+
+                    pos += 1;
+                }
+            }
+        }
+        catch { }
+    }
+
+    internal static void RegisterEmojiTintLayer(Panel outerPanel, int side, double corner)
+    {
+        if (SelectionTintLayers.TryGetValue(outerPanel, out _))
+        {
+            return;
+        }
+
+        var tint = new Border
+        {
+            Width = side,
+            Height = side,
+            CornerRadius = new CornerRadius(corner),
+            IsVisible = false,
+            IsHitTestVisible = false,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        outerPanel.Children.Add(tint);
+        SelectionTintLayers.Add(outerPanel, tint);
+    }
+
+    private static IBrush ResolveSelectionBrush(Control control)
+    {
+        if (control.TryFindResource("MaterialPrimaryBrush", control.ActualThemeVariant, out object? res) && res is ISolidColorBrush primary)
+        {
+            return new SolidColorBrush(Color.FromArgb(88, primary.Color.R, primary.Color.G, primary.Color.B));
+        }
+
+        return new SolidColorBrush(Color.FromArgb(88, 52, 199, 123));
+    }
 
     internal static bool IsSelfPremium(object? backend)
     {
@@ -176,6 +301,55 @@ internal static class ExmojiRuntime
         return IsAnyKnownSelfPremium();
     }
 
+    internal static void TriggerReplyIconLoads(object bubble)
+    {
+        try
+        {
+            Type bt = bubble.GetType();
+            object? replyIconsObj = bt.GetField("replyIcons", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(bubble);
+            if (replyIconsObj is not IList replyIcons || replyIcons.Count == 0)
+            {
+                return;
+            }
+
+            object? view = bt.GetField("owner", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(bubble);
+            object? current = bt.GetField("row", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(bubble);
+            if (view == null || current == null)
+            {
+                return;
+            }
+
+            FieldInfo? workField = bt.GetField("emojiWork", BindingFlags.Instance | BindingFlags.NonPublic);
+            CancellationTokenSource? cts = workField?.GetValue(bubble) as CancellationTokenSource;
+            if (cts == null)
+            {
+                cts = new CancellationTokenSource();
+                workField?.SetValue(bubble, cts);
+            }
+
+            MethodInfo? loadMethod = bt.GetMethod("LoadBubbleGlyphAsync", BindingFlags.Instance | BindingFlags.NonPublic);
+            if (loadMethod == null)
+            {
+                return;
+            }
+
+            bool isOutgoing = current.GetType().GetProperty("IsBubbleOutgoing", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(current) is true;
+            string brushKey = isOutgoing ? "MaterialOnPrimaryContainerBrush" : "MaterialOnSurfaceBrush";
+
+            foreach (object? slotObj in replyIcons)
+            {
+                if (slotObj is ValueTuple<long, Image, Control?, int> slot && slot.Item1 > 0 && slot.Item2.Source == null)
+                {
+                    _ = loadMethod.Invoke(bubble, new object?[]
+                    {
+                        view, current, slot.Item1, slot.Item2, slot.Item3, slot.Item4, brushKey, false, cts.Token, false
+                    });
+                }
+            }
+        }
+        catch { }
+    }
+
     internal static void SyncComposerOverlay(object composerView)
     {
         if (composerView is not Control viewControl)
@@ -286,12 +460,14 @@ public static class AcceptPatch
 
 public static class ProjectProfileUserPatch
 {
+    private static readonly ConcurrentDictionary<Type, PropertyInfo?> IdCache = new();
+
     public static void OnPostfix(object __instance, object user)
     {
         try
         {
             long selfId = ExmojiRuntime.ReadSelfId(__instance);
-            if (selfId > 0 && ExmojiRuntime.ReadLongProp(user, "Id", new ConcurrentDictionary<Type, PropertyInfo?>()) == selfId)
+            if (selfId > 0 && ExmojiRuntime.ReadLongProp(user, "Id", IdCache) == selfId)
             {
                 ExmojiRuntime.RecordUserPremium(user, forceAsSelf: true);
             }
@@ -356,18 +532,17 @@ public static class PrepareRichBodyPatch
             ExmojiRuntime.CurrentIsEmojiOnly = isEmojiOnly;
             ExmojiRuntime.CurrentEmojiCount = count;
 
-            // Ensure giant 1-3 emoji-only messages aren't vertically clipped by fixed LineHeight.
             SelectableTextBlock? emojiBody = EmojiBodyField.GetOrAdd(__instance.GetType(), static t => t.GetField("emojiBody", BindingFlags.Instance | BindingFlags.NonPublic))?.GetValue(__instance) as SelectableTextBlock;
             if (emojiBody != null)
             {
-                if (isEmojiOnly)
+                double desiredLineHeight = isEmojiOnly ? double.NaN : Math.Round(emojiBody.FontSize * 1.32, 1);
+                if (!desiredLineHeight.Equals(emojiBody.LineHeight) &&
+                    !(double.IsNaN(desiredLineHeight) && double.IsNaN(emojiBody.LineHeight)))
                 {
-                    emojiBody.LineHeight = double.NaN;
+                    emojiBody.LineHeight = desiredLineHeight;
                 }
-                else
-                {
-                    emojiBody.LineHeight = Math.Round(emojiBody.FontSize * 1.32, 1);
-                }
+
+                ExmojiRuntime.AttachSelectionTracker(emojiBody);
             }
         }
         catch { }
@@ -387,16 +562,84 @@ public static class AddInlineEmojiPatch
     {
         try
         {
-            if (!ExmojiRuntime.InRichBody)
+            if (ExmojiRuntime.InRichBody)
+            {
+                double fontSize = text?.FontSize ?? 14.5;
+                int target = ExmojiLogic.ComputeEmojiSize(ExmojiRuntime.CurrentEmojiCount, ExmojiRuntime.CurrentIsEmojiOnly, fontSize);
+                if (target > side || ExmojiRuntime.CurrentIsEmojiOnly)
+                {
+                    side = target;
+                }
+            }
+            else if (side == 14)
+            {
+                // Bump tiny reply preview custom emojis to crisp 18px.
+                side = 18;
+            }
+        }
+        catch { }
+    }
+
+    public static void OnPostfix(TextBlock text, int side)
+    {
+        try
+        {
+            InlineCollection? inlines = text?.Inlines;
+            if (inlines == null || inlines.Count == 0)
             {
                 return;
             }
 
-            double fontSize = text?.FontSize ?? 14.5;
-            int target = ExmojiLogic.ComputeEmojiSize(ExmojiRuntime.CurrentEmojiCount, ExmojiRuntime.CurrentIsEmojiOnly, fontSize);
-            if (target > side || ExmojiRuntime.CurrentIsEmojiOnly)
+            if (inlines[^1] is InlineUIContainer container && container.Child is Panel outerPanel)
             {
-                side = target;
+                // Add crisp spacing so adjacent emojis never stick together.
+                double padX = (ExmojiRuntime.InRichBody && ExmojiRuntime.CurrentIsEmojiOnly) ? 3.0 : 1.5;
+                outerPanel.Margin = new Thickness(padX, 0.0, padX, 0.0);
+
+                // Round harsh square edges on opaque black-background WebM meme emojis cleanly.
+                double corner = Math.Round(side * 0.22, 1);
+                outerPanel.Clip = new RectangleGeometry(new Rect(0, 0, side, side), corner, corner);
+
+                // Add theme-accent selection tint overlay layer inside the container.
+                ExmojiRuntime.RegisterEmojiTintLayer(outerPanel, side, corner);
+            }
+        }
+        catch { }
+    }
+}
+
+public static class UpdateReplyPatch
+{
+    public static void OnPostfix(object __instance)
+    {
+        ExmojiRuntime.TriggerReplyIconLoads(__instance);
+    }
+}
+
+public static class AnimateEmojiPatch
+{
+    public static void OnPostfix(ref bool __result)
+    {
+        // Always autoplay animated TGS/WebM custom emojis smoothly.
+        __result = true;
+    }
+}
+
+public static class AnimationLimitsPatch
+{
+    // Flags from MandaGram.Core.AnimationLimit:
+    // FrameWorkers = 0x100, InlineEmoji = 0x800, PreviewEmoji = 0x1000,
+    // StaticPreviews = 0x4000, StaticReplies = 0x10000, StaticPicker = 0x20000,
+    // StatusHover = 0x40000
+    private const int UnlockMask = 0x100 | 0x800 | 0x1000 | 0x4000 | 0x10000 | 0x20000 | 0x40000;
+
+    public static void OnPostfix(object limit, ref bool __result)
+    {
+        try
+        {
+            if (limit != null && (Convert.ToInt32(limit) & UnlockMask) != 0)
+            {
+                __result = false;
             }
         }
         catch { }
@@ -407,7 +650,6 @@ public static class IsCustomEmojiFreeForPackPatch
 {
     public static void OnPostfix(ref bool __result)
     {
-        // When exmoji is active, all custom emoji packs are unlocked.
         __result = true;
     }
 }

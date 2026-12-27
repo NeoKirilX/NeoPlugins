@@ -9,14 +9,16 @@ using Avalonia.Media.Imaging;
 using Avalonia.Media.TextFormatting;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
-using MandaGram.PluginSdk;
 
 namespace NeoPlugins.Exmoji;
 
 /// <summary>
 /// Lightweight visual overlay placed over ComposerView.Input (mirrors SpellcheckUnderlineOverlay).
-/// Replaces plain system emoji glyphs inside custom_emoji DraftEntity spans with their actual
-/// Telegram custom emoji bitmaps directly inside the composer text field.
+/// Fixes:
+/// - No LayoutUpdated InvalidateVisual loop (tracks exact presenter origin/bounds/scroll).
+/// - Tight non-overlapping sizing so adjacent emojis never stick together.
+/// - Rounded clip matching Telegram custom emoji corners.
+/// - Cached reflection accessors so Render() runs fast with minimal allocations.
 /// </summary>
 internal sealed class ExmojiComposerOverlay : Control
 {
@@ -33,9 +35,15 @@ internal sealed class ExmojiComposerOverlay : Control
     private List<EmojiSpan> _spans = new();
     private string? _expectedText;
 
+    // Geometry guards to avoid Avalonia "Layout cycle detected"
+    private Point _lastOrigin;
+    private Rect _lastBounds;
+    private Vector _lastScrollOffset;
+    private bool _hasGeometry;
+
+    private static PropertyInfo? _customEmojiProp;
     private static MethodInfo? _getCachedStaticPathMethod;
     private static MethodInfo? _ensureStaticMethod;
-    private static PropertyInfo? _customEmojiProp;
     private static PropertyInfo? _stampProp;
 
     public ExmojiComposerOverlay()
@@ -55,7 +63,6 @@ internal sealed class ExmojiComposerOverlay : Control
         _target = textBox;
         _target.TemplateApplied += OnTemplateApplied;
         _target.LayoutUpdated += OnLayoutUpdated;
-        _target.TextChanged += OnTextChanged;
         BindTemplateParts();
     }
 
@@ -73,16 +80,19 @@ internal sealed class ExmojiComposerOverlay : Control
         {
             _target.TemplateApplied -= OnTemplateApplied;
             _target.LayoutUpdated -= OnLayoutUpdated;
-            _target.TextChanged -= OnTextChanged;
             _target = null;
         }
 
         _spans.Clear();
         _expectedText = null;
+        _hasGeometry = false;
     }
 
     internal void Update(object? session, string? text, List<EmojiSpan> nextSpans)
     {
+        bool changed = !ReferenceEquals(_session, session) ||
+                       !string.Equals(_expectedText, text, StringComparison.Ordinal) ||
+                       !SpansEqual(_spans, nextSpans);
         _session = session;
         _expectedText = text;
         if (!SpansEqual(_spans, nextSpans))
@@ -90,7 +100,10 @@ internal sealed class ExmojiComposerOverlay : Control
             _spans = nextSpans;
         }
 
-        InvalidateVisual();
+        if (changed)
+        {
+            InvalidateVisual();
+        }
     }
 
     private static bool SpansEqual(List<EmojiSpan> a, List<EmojiSpan> b)
@@ -114,21 +127,35 @@ internal sealed class ExmojiComposerOverlay : Control
     private void OnTemplateApplied(object? sender, TemplateAppliedEventArgs e)
     {
         BindTemplateParts();
-        InvalidateVisual();
-    }
-
-    private void OnLayoutUpdated(object? sender, EventArgs e)
-    {
+        _hasGeometry = false;
         if (_spans.Count > 0)
         {
             InvalidateVisual();
         }
     }
 
-    private void OnTextChanged(object? sender, TextChangedEventArgs e)
+    private void OnLayoutUpdated(object? sender, EventArgs e)
     {
-        if (_spans.Count > 0)
+        // Only repaint if presenter origin, bounds, or scroll offset actually moved!
+        if (_spans.Count == 0 || _presenter == null)
         {
+            return;
+        }
+
+        Point? origin = _presenter.TranslatePoint(default, this);
+        Vector scroll = _scrollViewer?.Offset ?? default;
+        Rect bounds = Bounds;
+        if (!origin.HasValue)
+        {
+            return;
+        }
+
+        if (!_hasGeometry || origin.Value != _lastOrigin || bounds != _lastBounds || scroll != _lastScrollOffset)
+        {
+            _lastOrigin = origin.Value;
+            _lastBounds = bounds;
+            _lastScrollOffset = scroll;
+            _hasGeometry = true;
             InvalidateVisual();
         }
     }
@@ -137,6 +164,7 @@ internal sealed class ExmojiComposerOverlay : Control
     {
         if (_spans.Count > 0)
         {
+            _lastScrollOffset = _scrollViewer?.Offset ?? default;
             InvalidateVisual();
         }
     }
@@ -189,6 +217,11 @@ internal sealed class ExmojiComposerOverlay : Control
         }
 
         Point origin = originNullable.Value;
+        _lastOrigin = origin;
+        _lastBounds = Bounds;
+        _lastScrollOffset = _scrollViewer?.Offset ?? default;
+        _hasGeometry = true;
+
         Rect clip = new(Bounds.Size);
         if (_scrollViewer != null)
         {
@@ -200,6 +233,9 @@ internal sealed class ExmojiComposerOverlay : Control
         }
 
         IBrush maskBrush = ResolveMaskBrush(_target);
+        int selStart = Math.Min(_target.SelectionStart, _target.SelectionEnd);
+        int selEnd = Math.Max(_target.SelectionStart, _target.SelectionEnd);
+        IBrush? selBrush = selEnd > selStart ? ResolveAccentSelectionBrush() : null;
 
         using (context.PushClip(clip))
         {
@@ -216,6 +252,8 @@ internal sealed class ExmojiComposerOverlay : Control
                     continue;
                 }
 
+                bool selected = selBrush != null && span.Offset < selEnd && (span.Offset + span.Length) > selStart;
+
                 foreach (Rect r in layout.HitTestTextRange(span.Offset, span.Length))
                 {
                     if (r.Width <= 0.5 || r.Height <= 0.5)
@@ -223,27 +261,37 @@ internal sealed class ExmojiComposerOverlay : Control
                         continue;
                     }
 
-                    double cx = origin.X + r.Left + r.Width * 0.5;
-                    double cy = origin.Y + r.Top + r.Height * 0.5;
-                    double side = Math.Max(r.Height * 1.15, Math.Max(r.Width, 18.0));
-
                     var maskRect = new Rect(
-                        origin.X + r.Left - 1.0,
-                        origin.Y + r.Top - 1.0,
-                        r.Width + 2.0,
-                        r.Height + 2.0);
+                        origin.X + r.Left,
+                        origin.Y + r.Top,
+                        r.Width,
+                        r.Height);
 
                     if (maskRect.Bottom < clip.Top - 4 || maskRect.Top > clip.Bottom + 4)
                     {
                         continue;
                     }
 
-                    // Cover the underlying plain system emoji glyph with the composer background color.
+                    // Keep emoji strictly inside its slot with clean spacing so adjacent bears never overlap!
+                    double maxSide = Math.Min(r.Height, r.Width > 6.0 ? r.Width - 2.0 : r.Width);
+                    double side = Math.Max(12.0, maxSide);
+                    double cx = origin.X + r.Left + r.Width * 0.5;
+                    double cy = origin.Y + r.Top + r.Height * 0.5;
+                    var drawRect = new Rect(cx - side * 0.5, cy - side * 0.5, side, side);
+                    double corner = Math.Round(side * 0.22, 1);
+
+                    // Cover underlying plain glyph cleanly within its exact box.
                     context.FillRectangle(maskBrush, maskRect);
 
-                    // Draw the actual Telegram custom emoji bitmap centered cleanly in its slot.
-                    var drawRect = new Rect(cx - side * 0.5, cy - side * 0.5, side, side);
-                    context.DrawImage(bmp, new Rect(bmp.Size), drawRect);
+                    // Draw rounded custom emoji bitmap.
+                    using (context.PushClip(new RoundedRect(drawRect, corner)))
+                    {
+                        context.DrawImage(bmp, new Rect(bmp.Size), drawRect);
+                        if (selected && selBrush != null)
+                        {
+                            context.FillRectangle(selBrush, drawRect);
+                        }
+                    }
                 }
             }
         }
@@ -276,6 +324,16 @@ internal sealed class ExmojiComposerOverlay : Control
         }
 
         return new SolidColorBrush(Color.FromRgb(18, 28, 33));
+    }
+
+    private IBrush ResolveAccentSelectionBrush()
+    {
+        if (this.TryFindResource("MaterialPrimaryBrush", ActualThemeVariant, out object? res) && res is ISolidColorBrush primary)
+        {
+            return new SolidColorBrush(Color.FromArgb(90, primary.Color.R, primary.Color.G, primary.Color.B));
+        }
+
+        return new SolidColorBrush(Color.FromArgb(90, 52, 199, 123));
     }
 
     private Bitmap? ResolveEmojiBitmap(long emojiId)
@@ -322,7 +380,6 @@ internal sealed class ExmojiComposerOverlay : Control
                 }
             }
 
-            // Trigger background download once if not cached yet.
             if (LoadingIds.TryAdd(emojiId, 0))
             {
                 _stampProp ??= _session.GetType().GetProperty("Stamp", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
