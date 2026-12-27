@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "id": "exmoji",
+  "version": "2.0.0",
+  "mode": "trusted-dotnet",
+  "sdkMajor": 1,
+  "abiMajor": 1,
+  "entry": "exmoji.dll",
+  "entryType": "dotnet",
+  "clientMinInclusive": "0.4.0",
+  "clientMaxExclusive": "0.5.0",
+  "permissions": {
+    "required": [
+      "messages.read",
+      "messages.send"
+    ],
+    "optional": []
+  },
+  "hooks": [
+    {
+      "targetAssembly": "MandaGram.Core",
+      "targetType": "MandaGram.Core.GrapeTelegramBackend",
+      "targetMethod": "Accept",
+      "genericArity": 0,
+      "parameterTypes": [
+        "GrapeTD.Client.TelegramClient",
+        "GrapeTD.Api.Schema.User"
+      ],
+      "returnType": "System.Void",
+      "static": false,
+      "patchType": "NeoPlugins.Exmoji.ExmojiPatches",
+      "postfix": "OnAcceptPostfix",
+      "required": true,
+      "priority": 100
+    },
+    {
+      "targetAssembly": "MandaGram.Core",
+      "targetType": "MandaGram.Core.GrapeTelegramBackend",
+      "targetMethod": "ProjectProfileUser",
+      "genericArity": 0,
+      "parameterTypes": [
+        "GrapeTD.Api.Schema.User"
+      ],
+      "returnType": "MandaGram.Core.UserProfile",
+      "static": false,
+      "patchType": "NeoPlugins.Exmoji.ExmojiPatches",
+      "postfix": "OnProjectProfileUserPostfix",
+      "required": true,
+      "priority": 100
+    },
+    {
+      "targetAssembly": "MandaGram.Core",
+      "targetType": "MandaGram.Core.GrapeTelegramBackend",
+      "targetMethod": "SendAsync",
+      "genericArity": 0,
+      "parameterTypes": [
+        "MandaGram.Core.ConversationKey",
+        "MandaGram.Core.OutgoingMessage",
+        "System.Threading.CancellationToken",
+        "MandaGram.Core.MediaSendAdmission"
+      ],
+      "returnType": "System.Threading.Tasks.Task<MandaGram.Core.SentMessage[]>",
+      "static": false,
+      "patchType": "NeoPlugins.Exmoji.ExmojiPatches",
+      "prefix": "OnSendAsyncPrefix",
+      "required": true,
+      "priority": 100
+    },
+    {
+      "targetAssembly": "MandaGram.Core",
+      "targetType": "MandaGram.Core.GrapeTelegramBackend",
+      "targetMethod": "EditAsync",
+      "genericArity": 0,
+      "parameterTypes": [
+        "MandaGram.Core.ConversationKey",
+        "MandaGram.Core.OutgoingEdit",
+        "System.Threading.CancellationToken"
+      ],
+      "returnType": "System.Threading.Tasks.Task<MandaGram.Core.SentMessage>",
+      "static": false,
+      "patchType": "NeoPlugins.Exmoji.ExmojiPatches",
+      "prefix": "OnEditAsyncPrefix",
+      "required": true,
+      "priority": 100
+    },
+    {
+      "targetAssembly": "MandaGram.Desktop",
+      "targetType": "MandaGram.Desktop.DesignSystem.Controls.RichText",
+      "targetMethod": "Segments",
+      "genericArity": 0,
+      "parameterTypes": [
+        "MandaGram.PluginSdk.FormattedText",
+        "System.Collections.Generic.ISet<System.Int32>",
+        "System.Collections.Generic.List<MandaGram.Desktop.DesignSystem.Controls.RichSpan>&",
+        "System.Boolean",
+        "System.Boolean"
+      ],
+      "returnType": "System.Collections.Generic.List<MandaGram.Desktop.DesignSystem.Controls.RichSegment>",
+      "static": true,
+      "patchType": "NeoPlugins.Exmoji.ExmojiPatches",
+      "prefix": "OnSegmentsPrefix",
+      "required": true,
+      "priority": 100
+    }
+  ]
+}
