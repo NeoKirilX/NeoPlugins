@@ -1,0 +1,135 @@
+{
+  "schemaVersion": 1,
+  "id": "badges_plus",
+  "version": "0.1.0",
+  "mode": "trusted-dotnet",
+  "sdkMajor": 1,
+  "abiMajor": 1,
+  "entry": "badges_plus.dll",
+  "entryType": "dotnet",
+  "clientMinInclusive": "0.4.0",
+  "clientMaxExclusive": "0.5.0",
+  "permissions": {
+    "required": [
+      "messages.read"
+    ],
+    "optional": []
+  },
+  "hooks": [
+    {
+      "targetAssembly": "MandaGram.Core",
+      "targetType": "MandaGram.Core.GrapeTelegramBackend",
+      "targetMethod": "Accept",
+      "genericArity": 0,
+      "parameterTypes": [
+        "GrapeTD.Client.TelegramClient",
+        "GrapeTD.Api.Schema.User"
+      ],
+      "returnType": "System.Void",
+      "static": false,
+      "patchType": "NeoPlugins.BadgesPlus.AcceptPatch",
+      "postfix": "OnPostfix",
+      "required": true,
+      "priority": 100
+    },
+    {
+      "targetAssembly": "MandaGram.Core",
+      "targetType": "MandaGram.Core.GrapeTelegramBackend",
+      "targetMethod": "ProjectProfileUser",
+      "genericArity": 0,
+      "parameterTypes": [
+        "GrapeTD.Api.Schema.User"
+      ],
+      "returnType": "MandaGram.Core.UserProfile",
+      "static": false,
+      "patchType": "NeoPlugins.BadgesPlus.ProjectProfileUserPatch",
+      "postfix": "OnPostfix",
+      "required": true,
+      "priority": 100
+    },
+    {
+      "targetAssembly": "MandaGram.Core",
+      "targetType": "MandaGram.Core.ProfileController",
+      "targetMethod": "ActiveEmojiStatus",
+      "genericArity": 0,
+      "parameterTypes": [],
+      "returnType": "System.Int64",
+      "static": false,
+      "patchType": "NeoPlugins.BadgesPlus.ActiveEmojiStatusPatch",
+      "postfix": "OnPostfix",
+      "required": true,
+      "priority": 100
+    },
+    {
+      "targetAssembly": "MandaGram.Desktop",
+      "targetType": "MandaGram.Desktop.Features.Profile.ProfileView",
+      "targetMethod": "UpdateCover",
+      "genericArity": 0,
+      "parameterTypes": [
+        "MandaGram.Core.ProfileSnapshot"
+      ],
+      "returnType": "System.Void",
+      "static": false,
+      "patchType": "NeoPlugins.BadgesPlus.ProfileViewCoverPatch",
+      "postfix": "OnPostfix",
+      "required": false,
+      "priority": 100
+    },
+    {
+      "targetAssembly": "MandaGram.Desktop",
+      "targetType": "MandaGram.Desktop.Features.ChatList.ChatListView",
+      "targetMethod": "RenderFolders",
+      "genericArity": 0,
+      "parameterTypes": [
+        "MandaGram.Desktop.Features.ChatList.FolderChip[]"
+      ],
+      "returnType": "System.Void",
+      "static": false,
+      "patchType": "NeoPlugins.BadgesPlus.ChatListFoldersPatch",
+      "postfix": "OnPostfix",
+      "required": false,
+      "priority": 100
+    },
+    {
+      "targetAssembly": "MandaGram.Desktop",
+      "targetType": "MandaGram.Desktop.Features.Profile.ProfileView",
+      "targetMethod": "UpdateProfileEmoji",
+      "genericArity": 0,
+      "parameterTypes": [
+        "System.Int64"
+      ],
+      "returnType": "System.Void",
+      "static": false,
+      "patchType": "NeoPlugins.BadgesPlus.ProfileViewEmojiPatch",
+      "postfix": "OnPostfix",
+      "required": false,
+      "priority": 100
+    },
+    {
+      "targetAssembly": "MandaGram.Desktop",
+      "targetType": "MandaGram.Desktop.Shell.ChatHeaderPresenter",
+      "targetMethod": "UpdateHeading",
+      "genericArity": 0,
+      "parameterTypes": [],
+      "returnType": "System.Void",
+      "static": false,
+      "patchType": "NeoPlugins.BadgesPlus.ChatHeaderUpdatePatch",
+      "postfix": "OnPostfix",
+      "required": false,
+      "priority": 100
+    },
+    {
+      "targetAssembly": "MandaGram.Desktop",
+      "targetType": "MandaGram.Desktop.Features.Conversation.ConversationPhotoBubble",
+      "targetMethod": "UpdateSenderColor",
+      "genericArity": 0,
+      "parameterTypes": [],
+      "returnType": "System.Void",
+      "static": false,
+      "patchType": "NeoPlugins.BadgesPlus.BubbleSenderBadgePatch",
+      "postfix": "OnPostfix",
+      "required": false,
+      "priority": 100
+    }
+  ]
+}

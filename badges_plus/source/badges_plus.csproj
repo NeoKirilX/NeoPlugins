@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <AssemblyName>badges_plus</AssemblyName>
+    <RootNamespace>NeoPlugins.BadgesPlus</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Optimize>true</Optimize>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <Version>0.1.0</Version>
+    <Authors>@NeoKirilX &amp; @NeoPlugins</Authors>
+    <Description>Opexgram, exteraGram/AyuGram, exDesktop, VibeGram, AstraGram, pixelGram, VisualGram и Cherrygram бейджи — все и сразу без настроек</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Remove="verify\**\*.cs" />
+    <Reference Include="MandaGram.PluginSdk">
+      <HintPath>C:\Users\Милана\AppData\Local\Programs\MandaGram\MandaGram.PluginSdk.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Avalonia.Base">
+      <HintPath>C:\Users\Милана\AppData\Local\Programs\MandaGram\Avalonia.Base.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Avalonia.Controls">
+      <HintPath>C:\Users\Милана\AppData\Local\Programs\MandaGram\Avalonia.Controls.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+</Project>
