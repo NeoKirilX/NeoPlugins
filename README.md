@@ -84,6 +84,21 @@
 - закидываешь в плагины клиента `mandagram 0.4.0` и включаешь — всё заводится само без настроек
 - <img src="./resources/icons/folder_open.svg" width="17" height="17" align="absmiddle" alt="" /> исходники и тесты лежат в [`badges_plus/source/`](./badges_plus/source/)
 
+### `Animatify+` — ПЛАВНЫЙ СКРОЛЛ И АНИМАЦИИ ИНТЕРФЕЙСА (`1.3.0`)
+> *«зачем терпеть дёрганый скролл и резкие переходы, если можно прикрутить vsync-инерцию и мягкие анимации вообще без лишних разрешений?»*
+
+написан с нуля под `mandagram 0.4.0` (`trusted-dotnet`) в паре с **Gemini Helium ExHigh** — работает с нулём разрешений (`permissions: []`) и нулевой нагрузкой в простое:
+- **vsync smooth scroll** — экспоненциальная инерция через `TopLevel.RequestAnimationFrame` под любые герцовки `60 / 120 / 144 / 165Hz`, не ломает тачпад, `Ctrl+Wheel` зум и перетаскивание скроллбара
+- **плавные переходы между разделами** — анимации при переключении вкладок в `ShellView`, разделов и вложенных экранов `SettingsView`, папок `ChatListView` и открытии чатов `ConversationView`
+- **мягкое раскрытие строк настроек** — в `PrivacyPane` и `DevicesPane` подгруженные подзаголовки плавно выезжают по высоте и прозрачности вместо резкого скачка
+- **fade-in аватарок** — плавное появление через `SidebarImage.ShowFrame`
+- **мягкие hover / focus переходы** — рантайм-патч `ExpressiveAvalonia` (`MaterialMotion.Tween` и `Retarget`) растягивает мгновенные `15ms` на `130ms` вход / `180ms` выход / `150ms` фокус
+
+#### установка:
+- <img src="./resources/icons/download.svg" width="17" height="17" align="absmiddle" alt="" /> хватаешь [`animatify_plus/animatify_plus.mgplugin`](./animatify_plus/animatify_plus.mgplugin) (версия **`1.3.0`**)
+- закидываешь в плагины клиента `mandagram 0.4.0` и включаешь — работает сразу без настроек и разрешений
+- <img src="./resources/icons/folder_open.svg" width="17" height="17" align="absmiddle" alt="" /> исходники и тесты лежат в [`animatify_plus/source/`](./animatify_plus/source/)
+
 ---
 
 ## <img src="./resources/icons/bolt.svg" width="22" height="22" align="absmiddle" alt="" /> скилл для ии-кодинга (`skill/`)

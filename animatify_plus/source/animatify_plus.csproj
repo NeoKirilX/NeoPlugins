@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <AssemblyName>animatify_plus</AssemblyName>
+    <RootNamespace>NeoPlugins.AnimatifyPlus</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Optimize>true</Optimize>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <Version>1.3.0</Version>
+    <Authors>@NeoKirilX &amp; @NeoPlugins</Authors>
+    <Description>Animatify+ — smooth scroll (vsync inertia) и плавные hover/UI-анимации для MandaGram</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Remove="verify\**\*.cs" />
+    <Reference Include="MandaGram.PluginSdk">
+      <HintPath>C:\Users\Милана\AppData\Local\Programs\MandaGram\MandaGram.PluginSdk.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Avalonia.Base">
+      <HintPath>C:\Users\Милана\AppData\Local\Programs\MandaGram\Avalonia.Base.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Avalonia.Controls">
+      <HintPath>C:\Users\Милана\AppData\Local\Programs\MandaGram\Avalonia.Controls.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="0Harmony">
+      <HintPath>C:\Users\Милана\AppData\Local\Programs\MandaGram\0Harmony.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+</Project>

@@ -1,0 +1,155 @@
+{
+  "schemaVersion": 1,
+  "id": "animatify_plus",
+  "version": "1.3.0",
+  "mode": "trusted-dotnet",
+  "sdkMajor": 1,
+  "abiMajor": 1,
+  "entry": "animatify_plus.dll",
+  "entryType": "dotnet",
+  "clientMinInclusive": "0.4.0",
+  "clientMaxExclusive": "0.5.0",
+  "permissions": {
+    "required": [],
+    "optional": []
+  },
+  "hooks": [
+    {
+      "targetAssembly": "MandaGram.Desktop",
+      "targetType": "MandaGram.Desktop.MainWindow",
+      "targetMethod": "OnOpened",
+      "genericArity": 0,
+      "parameterTypes": [
+        "System.EventArgs"
+      ],
+      "returnType": "System.Void",
+      "static": false,
+      "patchType": "NeoPlugins.AnimatifyPlus.MainWindowOpenedPatch",
+      "postfix": "OnPostfix",
+      "required": true,
+      "priority": 100
+    },
+    {
+      "targetAssembly": "MandaGram.Desktop",
+      "targetType": "MandaGram.Desktop.Features.Settings.SettingsView",
+      "targetMethod": "ShowSection",
+      "genericArity": 0,
+      "parameterTypes": [
+        "MandaGram.Desktop.Features.Settings.SettingsSection"
+      ],
+      "returnType": "System.Void",
+      "static": false,
+      "patchType": "NeoPlugins.AnimatifyPlus.SettingsSectionSwitchPatch",
+      "postfix": "OnPostfix",
+      "required": false,
+      "priority": 100
+    },
+    {
+      "targetAssembly": "MandaGram.Desktop",
+      "targetType": "MandaGram.Desktop.Features.Settings.SettingsView",
+      "targetMethod": "OpenNested",
+      "genericArity": 0,
+      "parameterTypes": [
+        "Avalonia.Controls.Control"
+      ],
+      "returnType": "System.Void",
+      "static": false,
+      "patchType": "NeoPlugins.AnimatifyPlus.SettingsOpenNestedPatch",
+      "postfix": "OnPostfix",
+      "required": false,
+      "priority": 100
+    },
+    {
+      "targetAssembly": "MandaGram.Desktop",
+      "targetType": "MandaGram.Desktop.Features.Settings.Session.PrivacyPane",
+      "targetMethod": "RenderRoot",
+      "genericArity": 0,
+      "parameterTypes": [],
+      "returnType": "System.Void",
+      "static": false,
+      "patchType": "NeoPlugins.AnimatifyPlus.PrivacyRenderRootPatch",
+      "postfix": "OnPostfix",
+      "required": false,
+      "priority": 100
+    },
+    {
+      "targetAssembly": "MandaGram.Desktop",
+      "targetType": "MandaGram.Desktop.Features.Settings.Session.DevicesPane",
+      "targetMethod": "Render",
+      "genericArity": 0,
+      "parameterTypes": [],
+      "returnType": "System.Void",
+      "static": false,
+      "patchType": "NeoPlugins.AnimatifyPlus.DevicesRenderPatch",
+      "postfix": "OnPostfix",
+      "required": false,
+      "priority": 100
+    },
+    {
+      "targetAssembly": "MandaGram.Desktop",
+      "targetType": "MandaGram.Desktop.Features.ChatList.ChatListView",
+      "targetMethod": "SwitchList",
+      "genericArity": 0,
+      "parameterTypes": [
+        "MandaGram.Core.DirectoryList",
+        "System.Boolean",
+        "System.Boolean"
+      ],
+      "returnType": "System.Threading.Tasks.Task",
+      "static": false,
+      "patchType": "NeoPlugins.AnimatifyPlus.ChatFolderSwitchPatch",
+      "prefix": "OnPrefix",
+      "required": false,
+      "priority": 100
+    },
+    {
+      "targetAssembly": "MandaGram.Desktop",
+      "targetType": "MandaGram.Desktop.Features.Conversation.ConversationView",
+      "targetMethod": "OpenAsync",
+      "genericArity": 0,
+      "parameterTypes": [
+        "MandaGram.Core.ConversationKey",
+        "System.Nullable<System.Int64>"
+      ],
+      "returnType": "System.Threading.Tasks.Task",
+      "static": false,
+      "patchType": "NeoPlugins.AnimatifyPlus.ConversationOpenPatch",
+      "prefix": "OnPrefix",
+      "required": false,
+      "priority": 100
+    },
+    {
+      "targetAssembly": "MandaGram.Desktop",
+      "targetType": "MandaGram.Desktop.DesignSystem.Controls.SidebarImage",
+      "targetMethod": "ShowFrame",
+      "genericArity": 0,
+      "parameterTypes": [
+        "Avalonia.Media.Imaging.Bitmap",
+        "System.String",
+        "System.Int32",
+        "System.Nullable<SkiaSharp.SKColor>",
+        "MandaGram.Desktop.DesignSystem.Controls.SidebarImage+SharedFrame"
+      ],
+      "returnType": "System.Void",
+      "static": false,
+      "patchType": "NeoPlugins.AnimatifyPlus.SidebarImageFadePatch",
+      "prefix": "OnPrefix",
+      "postfix": "OnPostfix",
+      "required": false,
+      "priority": 100
+    },
+    {
+      "targetAssembly": "MandaGram.Desktop",
+      "targetType": "MandaGram.Desktop.Shell.ShellView",
+      "targetMethod": "SyncActiveView",
+      "genericArity": 0,
+      "parameterTypes": [],
+      "returnType": "System.Void",
+      "static": false,
+      "patchType": "NeoPlugins.AnimatifyPlus.ShellViewSyncPatch",
+      "postfix": "OnPostfix",
+      "required": false,
+      "priority": 100
+    }
+  ]
+}
